@@ -8,6 +8,7 @@
 //   publishes rep.<id>.qhs (with matching UID + SELinux xattr):
 //     QHS1\n<req_id>\n<exit_code>\n<payload...>
 
+#include <android/log.h>
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -200,12 +201,27 @@ bool file_identity_matches(const char* path, const FileIdentity& id) {
            st.st_size == id.size && st.st_mtime == id.mtime;
 }
 
+// Rate-limited diagnostic warning to logcat so mismatched APK certs / missing mailbox are never silent.
+void log_warn_throttled(const char* key, const char* msg) {
+    static std::string last_key;
+    static time_t last_ts = 0;
+    const time_t now = time(nullptr);
+    if (last_key != key || (now - last_ts) >= 30) {
+        last_key = key;
+        last_ts = now;
+        __android_log_print(ANDROID_LOG_WARN, "PicoHandPanel", "%s", msg);
+    }
+}
+
 // Verify kPackageName's UID and pinned signing certificate SHA-256 directly from /data/system/packages.xml,
 // returning the exact verified fd's FileIdentity (eliminates verify-vs-stat TOCTOU).
 bool verify_companion_package(uid_t expected_uid, FileIdentity& out_pkg_id) {
     out_pkg_id = {};
     Fd fd(open(kPackagesXmlPath, O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
-    if (fd.value < 0) return false;
+    if (fd.value < 0) {
+        log_warn_throttled("pkgxml_open", "Cannot open /data/system/packages.xml");
+        return false;
+    }
     struct stat st {};
     if (fstat(fd.value, &st) != 0 || !S_ISREG(st.st_mode)) return false;
 
@@ -280,18 +296,37 @@ bool verify_companion_package(uid_t expected_uid, FileIdentity& out_pkg_id) {
     }
     if (!pending.empty()) handle_line(pending);
 
-    if (!found_pkg || pkg_uid != expected_uid) return false;
-    if (sigs_count_attr != 1 || pkg_certs.size() != 1) return false;
+    if (!found_pkg || pkg_uid != expected_uid) {
+        log_warn_throttled("pkg_uid_mismatch", "Companion package com.pico.handenhance not found or UID mismatch in packages.xml");
+        return false;
+    }
+    if (sigs_count_attr != 1 || pkg_certs.size() != 1) {
+        log_warn_throttled("pkg_sig_count", "Companion package com.pico.handenhance does not have exactly 1 signing cert");
+        return false;
+    }
 
     std::string hex_key = pkg_certs[0].second;
     if (hex_key.empty()) {
         auto it = cert_by_index.find(pkg_certs[0].first);
-        if (it == cert_by_index.end()) return false;
+        if (it == cert_by_index.end()) {
+            log_warn_throttled("pkg_cert_idx", "Companion package cert index unresolved in packages.xml");
+            return false;
+        }
         hex_key = it->second;
     }
     std::vector<uint8_t> der;
-    if (!hex_decode(hex_key, der)) return false;
-    if (sha256_hex(der.data(), der.size()) != kPinnedCertSha256) return false;
+    if (!hex_decode(hex_key, der)) {
+        log_warn_throttled("pkg_cert_hex", "Companion package cert hex decode failed");
+        return false;
+    }
+    const std::string got_sha = sha256_hex(der.data(), der.size());
+    if (got_sha != kPinnedCertSha256) {
+        const std::string msg = "Companion APK signing cert SHA-256 mismatch: installed=" + got_sha
+                                + " expected=" + kPinnedCertSha256
+                                + " (install matching APK and Magisk module from the same build/release)";
+        log_warn_throttled("cert_mismatch", msg.c_str());
+        return false;
+    }
     out_pkg_id = {true, st.st_dev, st.st_ino, st.st_size, st.st_mtime};
     return true;
 }

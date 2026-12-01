@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PicoHandEnhance</string>
+    <string name="header_subtitle">Quest 2 HTA  ⇄  PICO 原厂手追</string>
+    <string name="btn_refresh">刷新</string>
+    <string name="btn_cancel">取消</string>
+    <string name="footer_text">免 Root · 零权限 · 设备加密沙盒邮箱</string>
+
+    <string name="section_engine_title">手部追踪引擎</string>
+    <string name="section_engine_hint">点击卡片即可 1 帧热切，无需重启服务</string>
+    <string name="engine_quest_title">Quest 2 手追</string>
+    <string name="engine_quest_sub">HTA v2.10.0 · 双引擎默认</string>
+    <string name="engine_quest_foot">HTA 60 FPS · 1 帧热切</string>
+    <string name="engine_stock_title">PICO 原厂手追</string>
+    <string name="engine_stock_sub">系统原厂手追引擎</string>
+    <string name="engine_stock_foot">原厂 SNPE 引擎 · 首次切换后台冷加载</string>
+
+    <string name="det_title">检测频率</string>
+    <string name="det_seg_1">逐帧</string>
+    <string name="det_seg_2">每 2 帧</string>
+    <string name="det_seg_3">默认</string>
+    <string name="det_seg_4">每 4 帧</string>
+    <string name="det_seg_5">每 5 帧</string>
+    <string name="det_seg_6">每 6 帧</string>
+    <string name="det_desc_1">配置为逐帧重检，丢手后重新捕获最快，功耗与发热最高。</string>
+    <string name="det_desc_2">配置为每 2 帧周期重检，重新捕获比默认档更快，功耗略高。</string>
+    <string name="det_desc_3">配置为每 3 帧周期重检，流畅与功耗更均衡（默认；30 Hz 手柄模式自动上限 2）。</string>
+    <string name="det_desc_n">配置为每 %1$s 帧周期重检，功耗更低（30 Hz 手柄模式自动上限 2）。</string>
+    <string name="det_desc_custom">当前为自定义重检间隔 %1$s，选择任一档位即可恢复预设。</string>
+    <string name="det_desc_disconnected">连接后台守护进程后显示当前检测频率。</string>
+    <string name="det_meta_cfg">已保存：%1$s</string>
+    <string name="det_meta_default">默认 (3)</string>
+    <string name="det_meta_rt"> · 运行中：%1$s</string>
+    <string name="det_meta_pending">（待生效）</string>
+    <string name="det_meta_ctrl_cap"> · 30Hz≤2</string>
+
+    <string name="section_mm_title">OpenXR 多模态</string>
+    <string name="section_mm_hint">同时追踪裸手与手柄（XR_META_simultaneous_hands_and_controllers）</string>
+    <string name="mm_title">多模态扩展层</string>
+    <string name="mm_toggle_title">多模态扩展开关</string>
+    <string name="mm_toggle_desc">让支持标准多模态的 OpenXR 应用同时追踪裸手与手柄（下次启动 OpenXR 应用生效）。</string>
+    <string name="mm_suppress_title">握柄手防鬼手抑制</string>
+    <string name="mm_suppress_desc">手握手柄时，抑制手柄附近误识别出的多余手部。</string>
+    <string name="mm_cm_title">抑制触发距离</string>
+    <string name="mm_cm_desc">手部与手柄距离小于该值时视为正在握持，并启用抑制。</string>
+    <string name="mm_cm_custom">自定义 %1$s cm</string>
+    <string name="mm_badge_reading">读取中</string>
+    <string name="mm_badge_unknown">状态未知</string>
+    <string name="mm_badge_ready">扩展层已就绪</string>
+    <string name="mm_badge_unmounted">未挂载（需装模块并重启）</string>
+    <string name="mm_meta_reading">读取中…</string>
+    <string name="mm_meta_disconnected">连接守护进程后显示</string>
+    <string name="mm_meta_summary">多模态：%1$s · 抑制：%2$s · %3$s cm</string>
+    <string name="state_on">开</string>
+    <string name="state_off">关</string>
+
+    <string name="section_maint_title">维护与诊断</string>
+    <string name="section_maint_hint">仅在手追异常时使用</string>
+    <string name="maint_reset_title">重置时序 / 手尺</string>
+    <string name="maint_reset_desc">清除自适应手形尺寸与时间戳对齐。手部比例异常、漂移或抖动时使用。</string>
+    <string name="maint_reset_btn">重置</string>
+    <string name="maint_reset_never">上次重置：本次会话未执行</string>
+    <string name="maint_retry_title">重试后端</string>
+    <string name="maint_retry_desc">重新加载失败或已降级的手追引擎，无需重启服务。</string>
+    <string name="maint_retry_btn">重试</string>
+    <string name="maint_retry_never">上次重试：本次会话未执行</string>
+    <string name="maint_restart_title">重启追踪服务</string>
+    <string name="maint_restart_desc">短暂中断 6DoF 与手追约 2~3 秒，仅在异常时使用。</string>
+    <string name="maint_restart_btn">重启服务…</string>
+    <string name="maint_restart_busy">重启中…</string>
+
+    <string name="dialog_restart_title">确认重启追踪服务？</string>
+    <string name="dialog_restart_msg">重启追踪服务会短暂中断 6DoF 定位与手追约 2~3 秒。\n\n日常切换 Quest / 原厂手追无需重启服务，确认继续吗？</string>
+    <string name="dialog_restart_confirm">确认重启</string>
+
+    <string name="log_title">运行日志</string>
+    <string name="log_subtitle">最近手追引擎事件</string>
+    <string name="log_empty">暂无手追运行日志</string>
+    <string name="log_state_connecting">连接中…</string>
+    <string name="log_state_disconnected">未连接</string>
+    <string name="log_state_refreshing">刷新中…</string>
+    <string name="log_state_busy">执行中…</string>
+    <string name="log_state_synced">状态已同步</string>
+    <string name="log_state_clock">日志 %1$s</string>
+
+    <string name="status_connecting">连接中</string>
+    <string name="status_disconnected">未连接</string>
+    <string name="status_reading">读取中</string>
+    <string name="status_unknown">未知</string>
+    <string name="status_switching">切换中</string>
+    <string name="status_switching_ellipsis">切换中…</string>
+    <string name="status_restarting">重启中</string>
+    <string name="status_ht_off">手追未开启</string>
+    <string name="status_svc_offline">服务离线</string>
+    <string name="status_pending_sync">待同步</string>
+    <string name="status_unreported">未回报</string>
+    <string name="status_quest_active">Quest 2 HTA</string>
+    <string name="status_stock_active">PICO 原厂</string>
+
+    <string name="card_tap_retry">点击重试连接</string>
+    <string name="card_wait_runtime">正在等待运行时确认</string>
+    <string name="card_running">运行中</string>
+    <string name="card_stopped">已停止</string>
+    <string name="card_waiting_active">待激活</string>
+    <string name="card_degraded">已降级</string>
+    <string name="card_requested_unreported">已请求 · 未回报</string>
+    <string name="card_requested">已请求</string>
+    <string name="card_standby">待命</string>
+    <string name="card_cold_loading">后台加载中</string>
+    <string name="card_load_failed">加载失败</string>
+    <string name="card_hint_ht_off">请在系统设置中开启手部追踪</string>
+    <string name="card_hint_svc_off">服务未运行，启动后生效</string>
+    <string name="card_hint_wait_session">等待手追会话启动</string>
+    <string name="card_hint_current">当前引擎</string>
+    <string name="card_hint_keep_quest">原厂引擎就绪前保持 Quest 运行</string>
+    <string name="card_hint_cold_sec">首次加载 SNPE 模型约 4~6 秒</string>
+    <string name="card_hint_stock_failed">原厂库加载失败，点击重试（无需重启）</string>
+    <string name="card_hint_switch_stock">点击切换到原厂引擎</string>
+    <string name="card_hint_stock_missing">缺少原厂库备份，暂无法切回原厂</string>
+    <string name="card_hint_quest_degraded">Quest 故障已降级，点击重试恢复</string>
+    <string name="card_hint_switch_quest">点击切换到 Quest 2 手追</string>
+
+    <string name="pill_pid_none">PID —</string>
+    <string name="pill_pid_gen">PID %1$s · 热切 #%2$s</string>
+    <string name="pill_daemon_connecting">守护进程 · 连接中</string>
+    <string name="pill_daemon_disconnected">守护进程 · 未连接</string>
+    <string name="pill_input_unknown">输入 · 未知</string>
+    <string name="pill_input_ctrl">输入 · 手柄</string>
+    <string name="pill_input_hand">输入 · 裸手</string>
+    <string name="pill_input_unreported">输入 · 未回报</string>
+    <string name="pill_ctrl_mode">手柄模式 · 被动 30 Hz</string>
+    <string name="pill_lib_unknown">原厂备份 · 未知</string>
+    <string name="pill_lib_ok">原厂备份 · 已就绪</string>
+    <string name="pill_lib_missing">原厂备份 · 缺失</string>
+    <string name="pill_rt_offline">追踪服务 · 离线</string>
+    <string name="pill_rt_pending">运行时 · 待同步</string>
+    <string name="pill_rt_stopped">运行时 · 手追关闭</string>
+    <string name="pill_rt_running">运行时 · 运行中</string>
+    <string name="pill_rt_synced">运行时 · 已同步</string>
+    <string name="pill_rt_state">运行时 · %1$s</string>
+
+    <string name="ready_unknown">引擎状态未知</string>
+    <string name="ready_offline">服务离线</string>
+    <string name="ready_pending">待同步</string>
+    <string name="ready_ok">引擎就绪</string>
+    <string name="ready_not_ready">未就绪</string>
+    <string name="ready_unloaded">未加载 · 首次切换时加载</string>
+
+    <string name="banner_switching_quest">正在切换至 Quest 2 手追…</string>
+    <string name="banner_switching_stock">正在切回 PICO 原厂手追…</string>
+    <string name="banner_cold_loading">正在后台加载原厂手追引擎，6DoF 不受影响…</string>
+    <string name="banner_cold_loading_cancel">正在后台加载原厂手追引擎，6DoF 不受影响 · 点击 Quest 卡片可取消并保持 Quest</string>
+    <string name="banner_daemon_unreachable">后台守护进程未响应，请排查：(1) 刷入模块后是否已重启头显一次；(2) Magisk 中 PicoHandEnhance 模块是否已启用；(3) 配套 APK 与 Magisk 模块是否来自同一版本构建。点击任一引擎卡片可重试。</string>
+    <string name="banner_svc_offline">追踪服务当前未运行，切换配置会在服务启动后生效。</string>
+    <string name="banner_ht_stopped">系统手追功能当前未开启，请在 PICO 系统设置中打开手部追踪。</string>
+    <string name="banner_stale">追踪服务已启动但尚未回报本次进程的手追状态（可能处于手柄模式或刚重启）。</string>
+    <string name="banner_degraded">Quest 引擎已故障降级至原厂，点击 Quest 卡片可直接重试恢复。</string>
+    <string name="banner_stock_failed">原厂手追引擎加载失败，已保持 Quest 运行，点击原厂卡片可重试加载。</string>
+    <string name="banner_mismatch">请求的引擎与当前运行引擎不一致，等待服务确认…</string>
+    <string name="banner_orig_missing">Quest 手追正在运行，但刷入时未能备份原厂库（libHandTracking_orig.so）。如需热切原厂，请先禁用模块重启一次后再重新刷入。</string>
+
+    <string name="toast_switched_quest">已切换至 Quest 2 手追</string>
+    <string name="toast_switched_stock">已切回 PICO 原厂手追</string>
+    <string name="toast_cancelled_stock">已取消原厂加载并保持 Quest 2 手追</string>
+    <string name="toast_already_quest">当前已在使用 Quest 2 手追</string>
+    <string name="toast_already_stock">当前已在使用 PICO 原厂手追</string>
+    <string name="toast_stock_loading_wait">正在后台加载原厂手追引擎，完成后会自动切换</string>
+    <string name="toast_stock_loading_start">正在后台加载原厂手追引擎，6DoF 不受影响…</string>
+    <string name="toast_stock_backup_missing">缺少原厂库备份，请先禁用模块重启一次后重新刷入以启用原厂切换。</string>
+    <string name="toast_det_every_frame">检测频率已设为逐帧 (1)</string>
+    <string name="toast_det_every_n">检测频率已设为每 %1$s 帧</string>
+    <string name="toast_mm_on">已开启多模态扩展（下次启动 OpenXR 应用生效）</string>
+    <string name="toast_mm_off">已关闭多模态扩展（下次启动 OpenXR 应用旁路）</string>
+    <string name="toast_suppress_on">已开启握柄手防鬼手抑制</string>
+    <string name="toast_suppress_off">已关闭握柄手防鬼手抑制</string>
+    <string name="toast_cm_set">抑制触发距离已设为 %1$s cm</string>
+    <string name="toast_reset_ok">已重置时序与手尺</string>
+    <string name="toast_retry_ok">已重试后端加载</string>
+    <string name="toast_retry_failed">后端重试失败 (code=%1$d)%2$s</string>
+    <string name="toast_action_failed">执行失败 (code=%1$d)%2$s</string>
+    <string name="toast_restarting">正在重启追踪服务…</string>
+    <string name="toast_restarted">追踪服务已重启</string>
+    <string name="toast_restart_failed">重启失败 (code=%1$d)%2$s</string>
+    <string name="toast_refreshed">状态与日志已刷新</string>
+    <string name="toast_daemon_unreachable">后台守护进程未响应</string>
+    <string name="toast_ht_off_unacked">当前手追未运行，%1$s未被受理（开启手追后再点一次）</string>
+    <string name="toast_quest_init_failed">Quest 初始加载失败，请点“重启服务”重新加载模型</string>
+    <string name="toast_token_pending">已提交%1$s请求，等待运行时确认</string>
+    <string name="toast_saved_stopped">已保存配置，当前手追已停止（启动后生效）</string>
+    <string name="toast_saved_unsynced">已保存配置，运行时状态尚未同步（稍后刷新查看）</string>
+    <string name="toast_stock_failed_keep_quest">原厂手追引擎加载失败，已保持 Quest 运行（6DoF 不受影响）</string>
+    <string name="toast_stock_still_loading">仍在后台加载原厂引擎，完成后会自动切换</string>
+    <string name="toast_saved_waiting">已保存配置，等待运行时确认（当前：%1$s）</string>
+
+    <string name="meta_reset_submitted">重置请求已提交（等待服务确认…）</string>
+    <string name="meta_retry_submitted">重试请求已提交（等待服务确认…）</string>
+    <string name="meta_action_done">上次%1$s：%2$s（已生效）</string>
+    <string name="meta_action_stopped">上次%1$s：手追未运行（未受理）</string>
+    <string name="meta_retry_need_restart">上次重试：Quest 初始加载失败，需重启服务</string>
+    <string name="meta_action_pending">%1$s未确认（等待手追活动帧）</string>
+    <string name="meta_action_failed">上次%1$s：执行失败</string>
+    <string name="verb_reset">重置</string>
+    <string name="verb_retry">重试</string>
+
+    <string name="ipc_connecting">正在连接后台守护进程…</string>
+    <string name="ipc_cancelled">请求已取消</string>
+    <string name="ipc_cancelled_unknown">请求已提交但结果未知（客户端已关闭）</string>
+    <string name="ipc_sandbox_uninit">沙盒目录未初始化</string>
+    <string name="ipc_sandbox_mkdir_failed">无法创建沙盒邮箱目录</string>
+    <string name="ipc_write_failed">写入邮箱请求失败: %1$s</string>
+    <string name="ipc_unreachable">后台守护进程未响应（请确认刷入后已重启、模块已启用且 APK 与模块版本匹配）</string>
+    <string name="ipc_timeout_picked">守护进程已接收请求但响应超时（状态可能已变更，请刷新查看）</string>
+</resources>

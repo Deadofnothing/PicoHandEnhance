@@ -36,5 +36,3 @@ venv/
 Thumbs.db
 .idea/
 .vscode/
-.local/
-docs/local/

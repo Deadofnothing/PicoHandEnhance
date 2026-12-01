@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """
-Cross-platform (Linux + Windows) builder for PicoHandEnhance.
+Cross-platform (Linux + Windows + macOS) builder for PicoHandEnhance.
 
 Builds and verifies all open-source components without bundling any proprietary
 Meta/PICO binaries or signing secrets:
   1. Temporary compile-time link stub for libtianti_shm_dynamic.so (never packaged)
   2. libHandTracking.so + quest_e2e_test + so_smoke_test (arm64-v8a)
   3. libopenxr_forwardloader.so (arm64-v8a + armeabi-v7a) + mm_layer_test + ARMv7 ABI check
-  4. Optional host mm_layer_test execution (Linux/Windows host C++ compiler)
+  4. Optional host mm_layer_test execution (Linux/Windows/macOS host C++ compiler)
   5. Companion APK (PicoHandEnhance.apk) signed with user/CI keystore or ephemeral dev key
   6. pico_hand_panel (arm64-v8a) compiled with the exact APK signing certificate SHA-256 pin
-  7. Base Magisk module ZIP (PicoHandEnhance-base-v<version>.zip) + SHA256SUMS.txt
+  7. Base Magisk module ZIP (PicoHandEnhance-base-v<version>.zip), prepare_assets.py, and SHA256SUMS.txt
 """
 
 from __future__ import annotations
@@ -35,8 +35,55 @@ def is_windows() -> bool:
     return platform.system() == "Windows"
 
 
+_SECRET_VALUE_FLAGS = frozenset(
+    {
+        "-storepass",
+        "-keypass",
+        "-srcstorepass",
+        "-deststorepass",
+        "-srckeypass",
+        "-destkeypass",
+        "--ks-pass",
+        "--key-pass",
+    }
+)
+
+
+def _redact_secret_value(val: str) -> str:
+    if val.startswith("pass:"):
+        return "pass:<REDACTED>"
+    if val.startswith(("env:", "file:")) or val == "stdin":
+        return val
+    return "<REDACTED>"
+
+
+def redact_cmd(cmd: list[str]) -> list[str]:
+    redacted: list[str] = []
+    redact_next = False
+    for arg in cmd:
+        if redact_next:
+            redacted.append(_redact_secret_value(arg))
+            redact_next = False
+            continue
+        if arg in _SECRET_VALUE_FLAGS:
+            redacted.append(arg)
+            redact_next = True
+            continue
+        if "=" in arg:
+            flag, val = arg.split("=", 1)
+            if flag in _SECRET_VALUE_FLAGS:
+                redacted.append(f"{flag}={_redact_secret_value(val)}")
+                continue
+        if arg.startswith("pass:"):
+            redacted.append("pass:<REDACTED>")
+            continue
+        redacted.append(arg)
+    return redacted
+
+
 def run_cmd(cmd: list[str], *, cwd: Path | None = None, env: dict[str, str] | None = None, capture: bool = False) -> str:
-    print(f"==> {' '.join(cmd)}")
+    display = " ".join(redact_cmd(cmd))
+    print(f"==> {display}")
     res = subprocess.run(
         cmd,
         cwd=str(cwd) if cwd else None,
@@ -48,7 +95,7 @@ def run_cmd(cmd: list[str], *, cwd: Path | None = None, env: dict[str, str] | No
     if res.returncode != 0:
         if capture and res.stdout:
             print(res.stdout)
-        raise RuntimeError(f"Command failed (rc={res.returncode}): {' '.join(cmd)}")
+        raise RuntimeError(f"Command failed (rc={res.returncode}): {display}")
     return res.stdout or ""
 
 
@@ -72,6 +119,14 @@ def find_sdk(explicit: str | None) -> Path:
         if val:
             candidates.append(Path(val))
     candidates.append(Path.home() / ".cache" / "pico-android" / "sdk")
+    if is_windows():
+        local_app_data = os.environ.get("LOCALAPPDATA")
+        if local_app_data:
+            candidates.append(Path(local_app_data) / "Android" / "Sdk")
+        else:
+            candidates.append(Path.home() / "AppData" / "Local" / "Android" / "Sdk")
+    elif platform.system() == "Darwin":
+        candidates.append(Path.home() / "Library" / "Android" / "sdk")
     candidates.append(Path.home() / "Android" / "Sdk")
     for c in candidates:
         if c.is_dir() and (c / "build-tools").is_dir():
@@ -102,7 +157,7 @@ def find_ndk(explicit: str | None, sdk_root: Path) -> Path:
 
 
 def find_jdk(explicit: str | None) -> Path:
-    candidates = []
+    candidates: list[Path] = []
     if explicit:
         candidates.append(Path(explicit))
     for env_key in ("JAVA_HOME_17_X64", "JAVA_HOME"):
@@ -114,13 +169,64 @@ def find_jdk(explicit: str | None) -> Path:
         for child in sorted(cache_root.glob("jdk-17*"), reverse=True):
             if child.is_dir():
                 candidates.append(child)
-    exe = "javac.exe" if is_windows() else "javac"
+
+    system = platform.system()
+    if system == "Darwin":
+        java_home_tool = Path("/usr/libexec/java_home")
+        if java_home_tool.is_file():
+            for version_spec in ("17", "17+"):
+                try:
+                    res = subprocess.run(
+                        [str(java_home_tool), "-v", version_spec],
+                        text=True,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.DEVNULL,
+                    )
+                    if res.returncode == 0 and res.stdout.strip():
+                        candidates.append(Path(res.stdout.strip()))
+                except OSError:
+                    pass
+        candidates.extend(
+            [
+                Path("/Applications/Android Studio.app/Contents/jbr/Contents/Home"),
+                Path.home() / "Applications" / "Android Studio.app" / "Contents" / "jbr" / "Contents" / "Home",
+            ]
+        )
+    elif system == "Windows":
+        prog_files = os.environ.get("ProgramFiles")
+        if prog_files:
+            candidates.append(Path(prog_files) / "Android" / "Android Studio" / "jbr")
+        local_app_data = os.environ.get("LOCALAPPDATA")
+        if local_app_data:
+            candidates.append(Path(local_app_data) / "Programs" / "Android Studio" / "jbr")
+    else:
+        candidates.extend(
+            [
+                Path("/opt/android-studio/jbr"),
+                Path.home() / "android-studio" / "jbr",
+            ]
+        )
+
+    javac_exe = "javac.exe" if is_windows() else "javac"
+    keytool_exe = "keytool.exe" if is_windows() else "keytool"
+
+    def is_valid_jdk(path: Path) -> bool:
+        if not ((path / "bin" / javac_exe).is_file() and (path / "bin" / keytool_exe).is_file()):
+            return False
+        # macOS ships stub /usr/bin/javac and /usr/bin/keytool even without a JDK installed.
+        if system == "Darwin" and path.resolve() == Path("/usr"):
+            return False
+        return True
+
     for c in candidates:
-        if (c / "bin" / exe).is_file():
+        if is_valid_jdk(c):
             return c.resolve()
+
     javac_path = shutil.which("javac")
     if javac_path:
-        return Path(javac_path).resolve().parent.parent
+        jdk_home = Path(javac_path).resolve().parent.parent
+        if is_valid_jdk(jdk_home):
+            return jdk_home
     raise FileNotFoundError("JDK 17+ not found. Pass --jdk or set JAVA_HOME.")
 
 
@@ -250,6 +356,9 @@ def ensure_keystore(
     key_alias = "picohandenhance"
     key_pass = ks_pass
     if not ks_path.is_file():
+        keytool_env = os.environ.copy()
+        keytool_env["PHE_BUILD_KS_PASS"] = ks_pass
+        keytool_env["PHE_BUILD_KEY_PASS"] = key_pass
         run_cmd(
             [
                 keytool,
@@ -267,13 +376,14 @@ def ensure_keystore(
                 "2048",
                 "-validity",
                 "3650",
-                "-storepass",
-                ks_pass,
-                "-keypass",
-                key_pass,
+                "-storepass:env",
+                "PHE_BUILD_KS_PASS",
+                "-keypass:env",
+                "PHE_BUILD_KEY_PASS",
                 "-dname",
                 "CN=PicoHandEnhance Dev, O=PicoHandEnhance, C=US",
-            ]
+            ],
+            env=keytool_env,
         )
     return ks_path, ks_pass, key_alias, key_pass
 
@@ -385,6 +495,9 @@ def build_apk(
         if staged_apk.exists():
             staged_apk.unlink()
         run_cmd([zipalign, "-p", "-f", "4", str(unaligned_apk), str(staged_apk)], env=env)
+        sign_env = env.copy()
+        sign_env["PHE_BUILD_KS_PASS"] = ks_pass
+        sign_env["PHE_BUILD_KEY_PASS"] = key_pass
         run_cmd(
             [
                 apksigner,
@@ -398,14 +511,14 @@ def build_apk(
                 "--ks",
                 str(ks_path),
                 "--ks-pass",
-                f"pass:{ks_pass}",
+                "env:PHE_BUILD_KS_PASS",
                 "--ks-key-alias",
                 key_alias,
                 "--key-pass",
-                f"pass:{key_pass}",
+                "env:PHE_BUILD_KEY_PASS",
                 str(staged_apk),
             ],
-            env=env,
+            env=sign_env,
         )
         run_cmd([zipalign, "-c", "-p", "4", str(staged_apk)], env=env)
         verify_out = run_cmd([apksigner, "verify", "--verbose", "--print-certs", str(staged_apk)], env=env, capture=True)
@@ -549,8 +662,8 @@ def main() -> int:
     jdk_root = find_jdk(args.jdk)
     ndk_bin = ndk_host_bin(ndk_root)
 
-    clang64 = tool_exe(ndk_bin, "aarch64-linux-android30-clang++", cmd_on_win=True)
-    clang32 = tool_exe(ndk_bin, "armv7a-linux-androideabi30-clang++", cmd_on_win=True)
+    clang64 = tool_exe(ndk_bin, "aarch64-linux-android29-clang++", cmd_on_win=True)
+    clang32 = tool_exe(ndk_bin, "armv7a-linux-androideabi29-clang++", cmd_on_win=True)
     readelf = tool_exe(ndk_bin, "llvm-readelf")
     llvm_nm = tool_exe(ndk_bin, "llvm-nm")
     keytool = tool_exe(jdk_root / "bin", "keytool")
@@ -829,10 +942,14 @@ def main() -> int:
         panel_bin=panel_out,
     )
 
-    # 7. Write SHA256SUMS.txt
+    # 7. Copy prepare_assets.py and write SHA256SUMS.txt
+    release_prepare = release_dir / "prepare_assets.py"
+    shutil.copy2(REPO_ROOT / "scripts" / "prepare_assets.py", release_prepare)
+
     sums_lines = [
         f"{sha256_file(base_zip)}  {base_zip.name}",
         f"{sha256_file(apk_path)}  {apk_path.name}",
+        f"{sha256_file(release_prepare)}  {release_prepare.name}",
     ]
     sums_path = release_dir / "SHA256SUMS.txt"
     sums_path.write_text("\n".join(sums_lines) + "\n", encoding="utf-8")
@@ -840,6 +957,7 @@ def main() -> int:
     print("\nBuild & verification succeeded:")
     print(f"  Base Magisk ZIP : {base_zip} ({base_zip.stat().st_size:,} B)")
     print(f"  Companion APK   : {apk_path} ({apk_path.stat().st_size:,} B)")
+    print(f"  Prepare Script  : {release_prepare} ({release_prepare.stat().st_size:,} B)")
     print(f"  Pinned Cert     : {cert_sha256}")
     print(f"  SHA256SUMS      : {sums_path}")
     return 0

@@ -31,6 +31,7 @@ from __future__ import annotations
 import argparse
 import bz2
 import hashlib
+import http.client
 import io
 import json
 import lzma
@@ -42,13 +43,26 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.error
 import urllib.request
 import zipfile
 from collections import OrderedDict
 from pathlib import Path
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
-import numpy as np
+if TYPE_CHECKING:
+    import numpy as np
+
+
+def _require_numpy() -> Any:
+    try:
+        import numpy as np
+    except ImportError as exc:
+        raise RuntimeError(
+            "Missing required Python package 'numpy'. Install it with: pip install numpy"
+        ) from exc
+    return np
 
 QHTA_MAGIC = 0x41544851  # "QHTA"
 QHTA_VERSION = 1
@@ -168,25 +182,137 @@ def load_op_table_from_elf64(raw: bytes) -> dict[str, int]:
     return table
 
 
+def _is_elf64_le(data: bytes) -> bool:
+    return len(data) >= 64 and data[:4] == b"\x7fELF" and data[4] == 2 and data[5] == 1
+
+
+def _is_tcp_adb_serial(serial: str) -> bool:
+    return ":" in serial or "._adb-tls-" in serial
+
+
+def select_adb_serial(devices_output: str) -> str:
+    online: list[tuple[str, dict[str, str]]] = []
+    other: list[str] = []
+    for raw_line in devices_output.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("*") or line.startswith("List of devices"):
+            continue
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        serial, state = parts[0], parts[1]
+        if state == "device":
+            meta: dict[str, str] = {}
+            for tok in parts[2:]:
+                if ":" in tok:
+                    k, v = tok.split(":", 1)
+                    meta[k] = v
+            online.append((serial, meta))
+        else:
+            other.append(f"{serial} ({state})")
+
+    if not online:
+        hint = f" Found non-ready entries: {', '.join(other)}." if other else ""
+        raise RuntimeError(
+            "No online ADB devices detected."
+            f"{hint} Connect your PICO 4 Pro over ADB (accept the USB debugging prompt), "
+            "specify --serial <id>, or pass --pico-hta-so <local_path>."
+        )
+
+    if len(online) == 1:
+        return online[0][0]
+
+    picos = [
+        (s, m)
+        for s, m in online
+        if m.get("model") == "A8110" or m.get("device") == "PICOA8110"
+    ]
+    if len(picos) == 1:
+        return picos[0][0]
+    if len(picos) > 1:
+        usb_picos = [(s, m) for s, m in picos if not _is_tcp_adb_serial(s)]
+        if len(usb_picos) == 1:
+            return usb_picos[0][0]
+        listed = ", ".join(s for s, _ in picos)
+        raise RuntimeError(
+            f"Multiple PICO 4 Pro ADB devices found ({listed}). "
+            "Specify which device to use with --serial <id> or pass --pico-hta-so <local_path>."
+        )
+
+    listed = ", ".join(s for s, _ in online)
+    raise RuntimeError(
+        f"Multiple ADB devices connected ({listed}) and none identified as PICO 4 Pro (A8110). "
+        "Specify the target device with --serial <id> or pass --pico-hta-so <local_path>."
+    )
+
+
+def _run_adb(cmd: list[str], *, text: bool) -> subprocess.CompletedProcess[Any]:
+    try:
+        if text:
+            return subprocess.run(
+                cmd,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+            )
+        return subprocess.run(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+    except FileNotFoundError as exc:
+        raise RuntimeError(
+            f"ADB executable not found ({cmd[0]!r}). "
+            "Install Android Platform-Tools and add 'adb' to PATH, "
+            "pass --adb <path/to/adb>, or pass --pico-hta-so <local_path>."
+        ) from exc
+
+
 def pull_pico_hta_so_via_adb(adb_bin: str, serial: str | None) -> bytes:
-    cmd_base = [adb_bin]
-    if serial:
-        cmd_base += ["-s", serial]
+    remote_so = "/vendor/lib64/libhta_hexagon_runtime.so"
+    if not serial:
+        dev_res = _run_adb([adb_bin, "devices", "-l"], text=True)
+        if dev_res.returncode != 0:
+            raise RuntimeError(
+                f"Failed to list ADB devices:\n{dev_res.stdout}\n"
+                "Check your ADB connection, pass --serial <id>, or pass --pico-hta-so <local_path>."
+            )
+        serial = select_adb_serial(dev_res.stdout)
+
+    cmd_base = [adb_bin, "-s", serial]
+
+    # 1. Prefer exec-out cat to avoid Windows non-ASCII %TEMP% path issues with `adb pull`
+    res_cat = _run_adb(cmd_base + ["exec-out", "cat", remote_so], text=False)
+    if res_cat.returncode == 0 and _is_elf64_le(res_cat.stdout):
+        return res_cat.stdout
+
+    # 2. Retry with root via su -c if direct shell read is restricted
+    res_su = _run_adb(cmd_base + ["exec-out", "su", "-c", f"cat {remote_so}"], text=False)
+    if res_su.returncode == 0 and _is_elf64_le(res_su.stdout):
+        return res_su.stdout
+
+    # 3. Fallback to adb pull into a temporary file
     with tempfile.NamedTemporaryFile(prefix="phe_hta_", suffix=".so", delete=False) as tf:
         tmp_so = Path(tf.name)
     try:
-        res = subprocess.run(
-            cmd_base + ["pull", "/vendor/lib64/libhta_hexagon_runtime.so", str(tmp_so)],
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+        res_pull = _run_adb(cmd_base + ["pull", remote_so, str(tmp_so)], text=True)
+        if res_pull.returncode == 0:
+            data = tmp_so.read_bytes()
+            if _is_elf64_le(data):
+                return data
+        detail = (
+            (res_pull.stdout or "").strip()
+            or res_su.stderr.decode("utf-8", errors="replace").strip()
+            or res_cat.stderr.decode("utf-8", errors="replace").strip()
+            or "Retrieved file was not a valid 64-bit little-endian ELF binary."
         )
-        if res.returncode != 0:
-            raise RuntimeError(
-                f"Failed to pull /vendor/lib64/libhta_hexagon_runtime.so via adb:\n{res.stdout}\n"
-                "Connect your PICO 4 Pro over ADB or pass --pico-hta-so <local_path>."
-            )
-        return tmp_so.read_bytes()
+        raise RuntimeError(
+            f"Failed to read {remote_so} via adb (serial={serial}):\n{detail}\n"
+            "Connect your PICO 4 Pro over ADB (use --serial if multiple devices are attached) "
+            "or pass --pico-hta-so <local_path>."
+        )
     finally:
         tmp_so.unlink(missing_ok=True)
 
@@ -224,30 +350,97 @@ def open_local_range_source(path: Path) -> tuple[ByteRangeSource, Any]:
     return ByteRangeSource(size, _read), f
 
 
+HTTP_USER_AGENT = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+RETRYABLE_HTTP_STATUS = frozenset({429, 500, 502, 503, 504})
+DELTA_OTA_OP_TYPES = frozenset({4, 5, 7, 9, 10, 11, 12, 13})
+
+
+def _http_range_request(
+    url: str,
+    range_header: str,
+    timeout: int,
+    *,
+    expected_len: int | None = None,
+    read_body: bool = True,
+    max_attempts: int = 3,
+) -> tuple[int, Any, str, bytes]:
+    headers = {"User-Agent": HTTP_USER_AGENT, "Range": range_header}
+    last_exc: Exception | None = None
+    for attempt in range(max_attempts):
+        req = urllib.request.Request(url, headers=headers, method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                status = getattr(resp, "status", 200)
+                ctype = (resp.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+                if ctype.startswith("text/html"):
+                    raise RuntimeError(
+                        f"URL returned an HTML webpage (Content-Type: {ctype}) instead of a direct .zip download link. "
+                        "Paste the direct .zip URL, or download the full Quest 2 OTA ZIP in a browser and pass --quest-ota."
+                    )
+                final_url = resp.geturl() or url
+                if not read_body or status != 206:
+                    return status, resp.headers, final_url, b""
+                data = resp.read()
+                if expected_len is not None and len(data) != expected_len:
+                    raise http.client.IncompleteRead(data, expected_len - len(data))
+                return status, resp.headers, final_url, data
+        except urllib.error.HTTPError as exc:
+            if exc.code in RETRYABLE_HTTP_STATUS:
+                last_exc = exc
+            elif exc.code in (403, 404):
+                raise RuntimeError(
+                    f"HTTP {exc.code} ({exc.reason}) while fetching Quest OTA URL. "
+                    "The host may require browser access or the link may have expired; "
+                    "download the full Quest 2 OTA ZIP in a browser and pass --quest-ota instead."
+                ) from exc
+            else:
+                raise RuntimeError(
+                    f"HTTP {exc.code} ({exc.reason}) while fetching Quest OTA URL. "
+                    "Download the full Quest 2 OTA ZIP in a browser and pass --quest-ota instead."
+                ) from exc
+        except (urllib.error.URLError, TimeoutError, http.client.IncompleteRead) as exc:
+            last_exc = exc
+
+        if attempt + 1 < max_attempts:
+            time.sleep(1 << attempt)
+
+    raise RuntimeError(
+        f"Failed HTTP Range request ({range_header}) after {max_attempts} attempts: {last_exc}. "
+        "Download the full Quest 2 OTA ZIP in a browser and pass --quest-ota instead."
+    ) from last_exc
+
+
 def open_http_range_source(url: str, timeout: int = 60) -> ByteRangeSource:
-    headers = {"User-Agent": "PicoHandEnhance-AssetPrep/1.0"}
-    req = urllib.request.Request(url, headers={**headers, "Range": "bytes=0-0"}, method="GET")
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        status = getattr(resp, "status", 200)
-        cr = resp.headers.get("Content-Range", "")
-        if status == 206 and "/" in cr:
-            size = int(cr.rsplit("/", 1)[1])
-        else:
-            raise RuntimeError(
-                f"Remote server does not support HTTP Range requests (status={status}, Content-Range={cr!r}). "
-                "Download the OTA ZIP locally and pass --quest-ota instead."
-            )
+    status, resp_headers, resolved_url, _ = _http_range_request(
+        url, "bytes=0-0", timeout, read_body=False
+    )
+    cr = resp_headers.get("Content-Range", "")
+    total_str = cr.rsplit("/", 1)[1].strip() if "/" in cr else ""
+    if status == 206 and total_str.isdigit() and int(total_str) > 0:
+        size = int(total_str)
+    else:
+        raise RuntimeError(
+            f"Remote server does not support HTTP Range requests with a known file size "
+            f"(status={status}, Content-Range={cr!r}). "
+            "Download the full Quest 2 OTA ZIP in a browser and pass --quest-ota instead."
+        )
 
     def _read(off: int, ln: int) -> bytes:
-        r = urllib.request.Request(
-            url,
-            headers={**headers, "Range": f"bytes={off}-{off + ln - 1}"},
-            method="GET",
+        st, _hdrs, _u, data = _http_range_request(
+            resolved_url,
+            f"bytes={off}-{off + ln - 1}",
+            timeout,
+            expected_len=ln,
         )
-        with urllib.request.urlopen(r, timeout=timeout) as resp:
-            if getattr(resp, "status", 200) != 206:
-                raise RuntimeError(f"Expected HTTP 206 Partial Content for range {off}-{off + ln - 1}")
-            return resp.read()
+        if st != 206:
+            raise RuntimeError(
+                f"Expected HTTP 206 Partial Content for range {off}-{off + ln - 1} (got HTTP {st}). "
+                "Download the full Quest 2 OTA ZIP in a browser and pass --quest-ota instead."
+            )
+        return data
 
     return ByteRangeSource(size, _read)
 
@@ -419,6 +612,11 @@ class LazyOtaPartition:
         if t == 6:  # ZERO
             total_blks = sum(nb for _, nb in op["dst_extents"])
             dec = b"\x00" * (total_blks * self.block_size)
+        elif t in DELTA_OTA_OP_TYPES:
+            raise ValueError(
+                f"Incremental/delta OTA install op type {t} is not supported. "
+                "A full Quest 2 (hollywood) OTA ZIP is required, not an incremental delta update."
+            )
         else:
             raw = self.src.read_at(self.data_base + op["data_offset"], op["data_length"])
             if t == 0:  # REPLACE
@@ -599,7 +797,9 @@ def load_quest_files_from_ota_source(src: ByteRangeSource) -> dict[str, bytes]:
     lazy_odm = LazyOtaPartition(src, data_base, block_size, odm)
     fs = ReadOnlyExt4(lazy_odm)
     files: dict[str, bytes] = {}
-    for rel in EXPECTED_QUEST_FILES:
+    total = len(EXPECTED_QUEST_FILES)
+    for idx, rel in enumerate(EXPECTED_QUEST_FILES, 1):
+        print(f"  [{idx}/{total}] {rel} ...", flush=True)
         files[rel] = fs.read_file(f"etc/handtracking/runtime/{rel}")
     return files
 
@@ -757,6 +957,7 @@ class _DummyObj:
 
 def _unpickle_ptl_numpy(raw_pkl: bytes, zf: zipfile.ZipFile, storage_prefix: str) -> Any:
     """Safely unpickle TorchScript Mobile archive/*.pkl directly into NumPy arrays (no PyTorch)."""
+    np = _require_numpy()
 
     class _PTLUnpickler(pickle.Unpickler):
         def find_class(self, module: str, name: str) -> Any:
@@ -1008,6 +1209,7 @@ def build_qhta_bytes(name: str, outer_graph: dict[str, Any], blob: bytes, op_tab
 
 
 def build_qbin_bytes(quest_files: dict[str, bytes]) -> bytes:
+    np = _require_numpy()
     tensors: dict[str, np.ndarray] = {}
 
     # 1. DETV62 outer conv + LUT params
@@ -1330,6 +1532,47 @@ def build_qbin_bytes(quest_files: dict[str, bytes]) -> bytes:
     return b"QBIN" + struct.pack("<II", 1, len(names)) + bytes(dir_bytes) + bytes(payload)
 
 
+def validate_base_zip(base_zip: Path) -> None:
+    if not base_zip.is_file():
+        raise FileNotFoundError(f"Base Magisk ZIP not found: {base_zip}")
+    try:
+        with zipfile.ZipFile(base_zip, "r") as zf:
+            names = set(zf.namelist())
+            if "module.prop" not in names:
+                if "payload.bin" in names:
+                    raise ValueError(
+                        f"--base-zip '{base_zip}' looks like a Quest OTA ZIP (contains payload.bin), "
+                        "not PicoHandEnhance-base-v*.zip. Pass the OTA ZIP to --quest-ota instead."
+                    )
+                raise ValueError(
+                    f"--base-zip '{base_zip}' is missing module.prop. "
+                    "Expected PicoHandEnhance-base-v*.zip downloaded from Releases."
+                )
+            prop_text = zf.read("module.prop").decode("utf-8", errors="replace")
+            has_id = any(line.strip() == "id=pico_hand_enhance" for line in prop_text.splitlines())
+            if not has_id:
+                raise ValueError(
+                    f"--base-zip '{base_zip}' is not a PicoHandEnhance module ZIP "
+                    "(module.prop must contain 'id=pico_hand_enhance')."
+                )
+            if "system/lib64/libHandTracking.so" not in names:
+                raise ValueError(
+                    f"--base-zip '{base_zip}' is missing 'system/lib64/libHandTracking.so'. "
+                    "Download PicoHandEnhance-base-v*.zip from Releases."
+                )
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"--base-zip '{base_zip}' is not a valid ZIP archive.") from exc
+
+
+def default_out_zip_path(base_zip: Path) -> Path:
+    stem = base_zip.stem.replace("-base-", "-")
+    if stem.endswith("-base"):
+        stem = stem[: -len("-base")]
+    if not stem.endswith("-ready"):
+        stem += "-ready"
+    return base_zip.with_name(f"{stem}.zip")
+
+
 def inject_into_base_zip(base_zip: Path, out_zip: Path, assets: dict[str, bytes]) -> None:
     out_zip.parent.mkdir(parents=True, exist_ok=True)
     asset_prefix = "system/etc/pxr/handtracking/quest/"
@@ -1390,6 +1633,11 @@ def main() -> int:
 
     if not args.base_zip and not args.out_dir:
         parser.error("Specify at least one output: --base-zip (with optional --out-zip) or --out-dir.")
+
+    if args.base_zip:
+        validate_base_zip(Path(args.base_zip))
+
+    _require_numpy()
 
     # 1. Load PICO HTA opcode table
     if args.pico_hta_so:
@@ -1456,15 +1704,17 @@ def main() -> int:
 
     if args.base_zip:
         base_zip = Path(args.base_zip)
-        if args.out_zip:
-            out_zip = Path(args.out_zip)
-        else:
-            stem = base_zip.name.replace("-base-", "-")
-            if stem == base_zip.name:
-                stem = base_zip.stem + "-ready.zip"
-            out_zip = base_zip.with_name(stem)
+        out_zip = Path(args.out_zip) if args.out_zip else default_out_zip_path(base_zip)
         inject_into_base_zip(base_zip, out_zip, assets)
         print(f"==> Created ready-to-flash Magisk ZIP: {out_zip} ({out_zip.stat().st_size:,} B)")
+        push_arg = f'"{out_zip}"' if " " in str(out_zip) else str(out_zip)
+        print(
+            "\nNext steps:\n"
+            f"  1. adb push {push_arg} /sdcard/Download/\n"
+            f"  2. Flash /sdcard/Download/{out_zip.name} in Magisk (Modules -> Install from storage)\n"
+            "  3. Install the companion APK (adb install -r PicoHandEnhance-v*.apk)\n"
+            "  4. Reboot the headset once"
+        )
 
     return 0
 

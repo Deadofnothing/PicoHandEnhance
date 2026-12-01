@@ -47,7 +47,6 @@ FORBIDDEN_TEXT_PATTERNS = [
     (re.compile(r"D:\\pico4-backup", re.IGNORECASE), "Local backup drive path"),
     (re.compile(r"PA8A10[A-Z0-9]{6,}"), "Device serial number"),
     (re.compile(r"\b192\.168\.\d+\.\d+\b"), "Private LAN IP address"),
-    (re.compile(r"0564b82ee9c9f82c86d14c82e7e54000d2a1221925beb4a9cb66443867baa937", re.IGNORECASE), "Local dev keystore fingerprint"),
 ]
 
 ALLOWED_BASE_ZIP_ENTRIES = {

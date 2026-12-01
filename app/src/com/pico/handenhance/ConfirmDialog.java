@@ -49,7 +49,7 @@ final class ConfirmDialog extends Dialog {
         rlp.topMargin = Ui.dp(c, 26);
         box.addView(row, rlp);
 
-        ActionButton cancel = new ActionButton(c, Glyph.REFRESH, "取消", ActionButton.SECONDARY);
+        ActionButton cancel = new ActionButton(c, Glyph.REFRESH, c.getString(R.string.btn_cancel), ActionButton.SECONDARY);
         cancel.icon.setVisibility(View.GONE);
         cancel.setOnClickListener(v -> dismiss());
         row.addView(cancel, new LinearLayout.LayoutParams(0, -2, 1f));

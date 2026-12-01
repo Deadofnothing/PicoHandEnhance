@@ -47,7 +47,7 @@ public class MainActivity extends Activity {
     private String lastLogRefreshClock = "";
 
     private MailboxClient mailbox;
-    private StatusSnapshot last = StatusSnapshot.connecting();
+    private StatusSnapshot last;
     private boolean busy = false;
 
     private static String nextActionToken() {
@@ -103,6 +103,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        last = StatusSnapshot.connecting(getString(R.string.ipc_connecting));
         mailbox = new MailboxClient(this);
         setContentView(buildContentView());
         applySnapshot(last);
@@ -174,19 +175,19 @@ public class MainActivity extends Activity {
         col.addView(buildHeader(), matchWrap(0));
         col.addView(buildChips(), matchWrap(18));
 
-        col.addView(sectionLabel("手部追踪引擎", "点击卡片即可 1 帧热切，无需重启服务"), matchWrap(36));
+        col.addView(sectionLabel(getString(R.string.section_engine_title), getString(R.string.section_engine_hint)), matchWrap(36));
         col.addView(buildEngineSwitcher(), matchWrap(14));
         col.addView(buildEngineBanner(), matchWrap(12));
         col.addView(buildDetCard(), matchWrap(14));
 
-        col.addView(sectionLabel("标准 OpenXR 多模态", "XR_META_simultaneous_hands_and_controllers"), matchWrap(36));
+        col.addView(sectionLabel(getString(R.string.section_mm_title), getString(R.string.section_mm_hint)), matchWrap(36));
         col.addView(buildMultimodalCard(), matchWrap(14));
 
-        col.addView(sectionLabel("维护与诊断", "仅在手追异常时使用"), matchWrap(36));
+        col.addView(sectionLabel(getString(R.string.section_maint_title), getString(R.string.section_maint_hint)), matchWrap(36));
         col.addView(buildMaintenanceCard(), matchWrap(14));
         col.addView(buildLogCard(), matchWrap(14));
 
-        TextView footer = Ui.text(this, "免 Root · 零权限 · 设备加密沙盒邮箱 QHS1", 12.5f, Ui.TEXT_3, Ui.REGULAR);
+        TextView footer = Ui.text(this, getString(R.string.footer_text), 12.5f, Ui.TEXT_3, Ui.REGULAR);
         footer.setGravity(Gravity.CENTER);
         footer.setLetterSpacing(0.04f);
         col.addView(footer, matchWrap(30));
@@ -210,11 +211,11 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, -2, 1f);
         tlp.leftMargin = dp(16);
         row.addView(titles, tlp);
-        TextView title = Ui.text(this, "PicoHandEnhance", 27, Ui.TEXT_1, Ui.SERIF);
+        TextView title = Ui.text(this, getString(R.string.app_name), 27, Ui.TEXT_1, Ui.SERIF);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         titles.addView(title);
-        TextView sub = Ui.text(this, "Quest 2 HTA  ⇄  PICO 原厂手追", 14, Ui.TEXT_2, Ui.REGULAR);
+        TextView sub = Ui.text(this, getString(R.string.header_subtitle), 14, Ui.TEXT_2, Ui.REGULAR);
         sub.setSingleLine(true);
         sub.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-2, -2);
@@ -237,7 +238,7 @@ public class MainActivity extends Activity {
         hplp.leftMargin = dp(12);
         row.addView(headerPill, hplp);
 
-        btnRefresh = new ActionButton(this, Glyph.REFRESH, "刷新", ActionButton.SECONDARY);
+        btnRefresh = new ActionButton(this, Glyph.REFRESH, getString(R.string.btn_refresh), ActionButton.SECONDARY);
         btnRefresh.setOnClickListener(v -> refreshStatus(true));
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, -2);
         blp.leftMargin = dp(10);
@@ -264,9 +265,13 @@ public class MainActivity extends Activity {
     private View buildEngineSwitcher() {
         ResponsiveRow row = new ResponsiveRow(this, 560, 14, 1f, 1f);
         optQuest = new EngineOption(this, Glyph.HAND,
-                "Quest 2 手追", "HTA v2.10.0 · enable=1", "HTA 60 FPS · 1 帧热切");
+                getString(R.string.engine_quest_title),
+                getString(R.string.engine_quest_sub),
+                getString(R.string.engine_quest_foot));
         optStock = new EngineOption(this, Glyph.CHIP,
-                "PICO 原厂手追", "pvrtrackingservice · enable=0", "原厂 SNPE 引擎 · 首次切换后台冷加载");
+                getString(R.string.engine_stock_title),
+                getString(R.string.engine_stock_sub),
+                getString(R.string.engine_stock_foot));
         optQuest.setOnClickListener(v -> onEngineClicked(true));
         optStock.setOnClickListener(v -> onEngineClicked(false));
         row.addView(optQuest, new LinearLayout.LayoutParams(-1, -1));
@@ -294,7 +299,7 @@ public class MainActivity extends Activity {
     private View buildDetCard() {
         LinearLayout card = card();
         detMeta = Ui.text(this, "", 12.5f, Ui.TEXT_3, Ui.MONO);
-        card.addView(cardHeader(Glyph.GAUGE, "检测频率", detMeta, null), matchWrap(0));
+        card.addView(cardHeader(Glyph.GAUGE, getString(R.string.det_title), detMeta, null), matchWrap(0));
 
         detDesc = Ui.text(this, "", 14, Ui.TEXT_2, Ui.REGULAR);
         detDesc.setLineSpacing(dpf(3), 1f);
@@ -303,7 +308,14 @@ public class MainActivity extends Activity {
 
         detControl = new SegmentedControl(this,
                 new String[]{"1", "2", "3", "4", "5", "6"},
-                new String[]{"逐帧", "每 2 帧", "默认", "每 4 帧", "每 5 帧", "每 6 帧"},
+                new String[]{
+                        getString(R.string.det_seg_1),
+                        getString(R.string.det_seg_2),
+                        getString(R.string.det_seg_3),
+                        getString(R.string.det_seg_4),
+                        getString(R.string.det_seg_5),
+                        getString(R.string.det_seg_6)
+                },
                 this::onDetSegmentClicked);
         card.addView(detControl, matchWrap(16));
         return card;
@@ -313,33 +325,36 @@ public class MainActivity extends Activity {
         LinearLayout card = card();
         mmMeta = Ui.text(this, "", 12.5f, Ui.TEXT_3, Ui.MONO);
         mmBadge = new Pill(this, false, false);
-        card.addView(cardHeader(Glyph.LAYERS, "多模态扩展层", mmMeta, mmBadge), matchWrap(0));
+        card.addView(cardHeader(Glyph.LAYERS, getString(R.string.mm_title), mmMeta, mmBadge), matchWrap(0));
 
         card.addView(Ui.divider(this), hairline(18));
-        mmEnableRow = new ToggleRow(this, "多模态扩展开关",
-                "让支持标准多模态的 OpenXR 应用同时追踪裸手与手柄（下次启动 OpenXR 应用生效）。",
+        mmEnableRow = new ToggleRow(this,
+                getString(R.string.mm_toggle_title),
+                getString(R.string.mm_toggle_desc),
                 on -> onMmToggle(MailboxClient.ACTION_SET_MM_ENABLE, on, mmEnableRow,
-                        "已开启多模态扩展（下次启动 OpenXR 应用生效）",
-                        "已关闭多模态扩展（下次启动 OpenXR 应用旁路）"));
+                        getString(R.string.toast_mm_on),
+                        getString(R.string.toast_mm_off)));
         card.addView(mmEnableRow, bleed(6));
 
         card.addView(Ui.divider(this), hairline(6));
-        mmSuppressRow = new ToggleRow(this, "握柄手防鬼手抑制",
-                "手握手柄时，抑制手柄附近误识别出的多余手部。",
+        mmSuppressRow = new ToggleRow(this,
+                getString(R.string.mm_suppress_title),
+                getString(R.string.mm_suppress_desc),
                 on -> onMmToggle(MailboxClient.ACTION_SET_MM_SUPPRESS, on, mmSuppressRow,
-                        "已开启握柄手防鬼手抑制", "已关闭握柄手防鬼手抑制"));
+                        getString(R.string.toast_suppress_on),
+                        getString(R.string.toast_suppress_off)));
         card.addView(mmSuppressRow, bleed(6));
 
         card.addView(Ui.divider(this), hairline(6));
         LinearLayout cmHead = new LinearLayout(this);
         cmHead.setOrientation(LinearLayout.HORIZONTAL);
         cmHead.setGravity(Gravity.CENTER_VERTICAL);
-        cmHead.addView(Ui.text(this, "抑制触发距离", 16, Ui.TEXT_1, Ui.MEDIUM),
+        cmHead.addView(Ui.text(this, getString(R.string.mm_cm_title), 16, Ui.TEXT_1, Ui.MEDIUM),
                 new LinearLayout.LayoutParams(0, -2, 1f));
         mmCmMeta = Ui.text(this, "", 12.5f, Ui.TEXT_3, Ui.MONO);
         cmHead.addView(mmCmMeta);
         card.addView(cmHead, matchWrap(18));
-        TextView cmDesc = Ui.text(this, "手部与手柄距离小于该值时视为正在握持，并启用抑制。",
+        TextView cmDesc = Ui.text(this, getString(R.string.mm_cm_desc),
                 13.5f, Ui.TEXT_2, Ui.REGULAR);
         card.addView(cmDesc, matchWrap(3));
         mmCmControl = new SegmentedControl(this,
@@ -353,26 +368,29 @@ public class MainActivity extends Activity {
         LinearLayout card = card();
         card.setPadding(dp(22), dp(10), dp(22), dp(10));
 
-        resetMeta = Ui.text(this, "上次重置：本次会话未执行", 12.5f, Ui.TEXT_3, Ui.MONO);
-        btnReset = new ActionButton(this, Glyph.CALIBRATE, "重置", ActionButton.SECONDARY);
+        resetMeta = Ui.text(this, getString(R.string.maint_reset_never), 12.5f, Ui.TEXT_3, Ui.MONO);
+        btnReset = new ActionButton(this, Glyph.CALIBRATE, getString(R.string.maint_reset_btn), ActionButton.SECONDARY);
         btnReset.setOnClickListener(v -> onResetClicked());
-        card.addView(maintenanceRow(Glyph.CALIBRATE, Ui.NEUTRAL, "重置时序 / 手尺",
-                "清除自适应手形尺寸与时间戳对齐。手部比例异常、漂移或抖动时使用。",
+        card.addView(maintenanceRow(Glyph.CALIBRATE, Ui.NEUTRAL,
+                getString(R.string.maint_reset_title),
+                getString(R.string.maint_reset_desc),
                 resetMeta, btnReset), matchWrap(0));
 
         card.addView(Ui.divider(this), hairline(0));
-        retryMeta = Ui.text(this, "上次重试：本次会话未执行", 12.5f, Ui.TEXT_3, Ui.MONO);
-        btnRetry = new ActionButton(this, Glyph.RETRY, "重试", ActionButton.SECONDARY);
+        retryMeta = Ui.text(this, getString(R.string.maint_retry_never), 12.5f, Ui.TEXT_3, Ui.MONO);
+        btnRetry = new ActionButton(this, Glyph.RETRY, getString(R.string.maint_retry_btn), ActionButton.SECONDARY);
         btnRetry.setOnClickListener(v -> onRetryClicked());
-        card.addView(maintenanceRow(Glyph.RETRY, Ui.NEUTRAL, "重试后端",
-                "重新加载失败或已降级的手追引擎，无需重启服务。",
+        card.addView(maintenanceRow(Glyph.RETRY, Ui.NEUTRAL,
+                getString(R.string.maint_retry_title),
+                getString(R.string.maint_retry_desc),
                 retryMeta, btnRetry), matchWrap(0));
 
         card.addView(Ui.divider(this), hairline(0));
-        btnRestart = new ActionButton(this, Glyph.POWER, "重启服务…", ActionButton.DANGER);
+        btnRestart = new ActionButton(this, Glyph.POWER, getString(R.string.maint_restart_btn), ActionButton.DANGER);
         btnRestart.setOnClickListener(v -> showRestartConfirmDialog());
-        card.addView(maintenanceRow(Glyph.POWER, Ui.DANGER, "重启追踪服务",
-                "pvrtrackingservice · 中断 6DoF 与手追约 2~3 秒，仅在异常时使用。",
+        card.addView(maintenanceRow(Glyph.POWER, Ui.DANGER,
+                getString(R.string.maint_restart_title),
+                getString(R.string.maint_restart_desc),
                 null, btnRestart), matchWrap(0));
         return card;
     }
@@ -416,8 +434,8 @@ public class MainActivity extends Activity {
         head.setGravity(Gravity.CENTER_VERTICAL);
         card.addView(head, matchWrap(0));
 
-        LinearLayout titleBlock = cardHeader(Glyph.TERMINAL, "运行日志",
-                Ui.text(this, "QuestHandTracking · logcat 最近日志", 12.5f, Ui.TEXT_3, Ui.MONO), null);
+        LinearLayout titleBlock = cardHeader(Glyph.TERMINAL, getString(R.string.log_title),
+                Ui.text(this, getString(R.string.log_subtitle), 12.5f, Ui.TEXT_3, Ui.MONO), null);
         head.addView(titleBlock, new LinearLayout.LayoutParams(0, -2, 1f));
 
         LinearLayout state = new LinearLayout(this);
@@ -508,6 +526,11 @@ public class MainActivity extends Activity {
             return;
         }
         if (busy) {
+            if (!wantQuest && last != null && last.daemonReachable && !last.origLibExists
+                    && !(last.serviceAlive && last.runtimeFresh && STOCK.equals(last.activeBackend))) {
+                showToast(getString(R.string.toast_stock_backup_missing));
+                return;
+            }
             // Latest-wins: any rapid engine click immediately supersedes the in-flight switch.
             final boolean cancellingColdLoad = wantQuest && allowQuestCancel;
             allowQuestCancel = false;
@@ -517,10 +540,10 @@ public class MainActivity extends Activity {
                     wantQuest ? QUEST : STOCK,
                     false,
                     cancellingColdLoad
-                            ? "已取消原厂加载并保持 Quest 2 手追"
-                            : (wantQuest
-                                    ? "已切换至 Quest 2 手追（运行时已确认）"
-                                    : "已切回 PICO 原厂手追（运行时已确认）"));
+                            ? getString(R.string.toast_cancelled_stock)
+                            : getString(wantQuest
+                                    ? R.string.toast_switched_quest
+                                    : R.string.toast_switched_stock));
             return;
         }
         StatusSnapshot s = last;
@@ -539,23 +562,28 @@ public class MainActivity extends Activity {
         boolean desiredMatches = s.desiredBackend.isEmpty()
                 || (wantQuest ? QUEST.equals(s.desiredBackend) : STOCK.equals(s.desiredBackend));
         if (!wantQuest && stockLoading && !requestedQuest) {
-            showToast("正在后台加载原厂手追引擎，完成后会自动切换");
+            showToast(getString(R.string.toast_stock_loading_wait));
             return;
         }
         boolean needsRetry = (!wantQuest && stockFailed) || (wantQuest && degraded);
         if (!needsRetry && fresh && desiredMatches
                 && wantQuest == activeQuest && wantQuest == requestedQuest && !stockLoading) {
-            showToast(wantQuest ? "当前已在使用 Quest 2 手追" : "当前已在使用 PICO 原厂手追");
+            showToast(getString(wantQuest ? R.string.toast_already_quest : R.string.toast_already_stock));
             refreshStatusFast();
+            return;
+        }
+        if (!wantQuest && s.daemonReachable && !s.origLibExists
+                && !(fresh && STOCK.equals(s.activeBackend))) {
+            showToast(getString(R.string.toast_stock_backup_missing));
             return;
         }
         final String nextVal = wantQuest ? "1" : "0";
         final String expectedBackend = wantQuest ? QUEST : STOCK;
         markEnginePending(wantQuest);
         runMailboxAction(MailboxClient.ACTION_SET_ENABLE, nextVal, expectedBackend, needsRetry,
-                wantQuest
-                        ? "已切换至 Quest 2 手追（运行时已确认）"
-                        : "已切回 PICO 原厂手追（运行时已确认）");
+                getString(wantQuest
+                        ? R.string.toast_switched_quest
+                        : R.string.toast_switched_stock));
     }
 
     private void onDetSegmentClicked(int index) {
@@ -568,8 +596,8 @@ public class MainActivity extends Activity {
         detControl.setSelectedIndex(index);
         runMailboxAction(MailboxClient.ACTION_SET_DET_INTERVAL, nextVal, null, false,
                 "1".equals(nextVal)
-                        ? "检测频率已设为逐帧 (1)"
-                        : "检测频率已设为每 " + nextVal + " 帧 (" + nextVal + ")");
+                        ? getString(R.string.toast_det_every_frame)
+                        : getString(R.string.toast_det_every_n, nextVal));
     }
 
     private void onMmToggle(String action, boolean wantOn, ToggleRow row, String onToast, String offToast) {
@@ -591,31 +619,32 @@ public class MainActivity extends Activity {
         }
         mmCmControl.setSelectedIndex(index);
         runMailboxAction(MailboxClient.ACTION_SET_MM_SUPPRESS_CM, nextVal, null, false,
-                "抑制触发距离已设为 " + nextVal + " cm");
+                getString(R.string.toast_cm_set, nextVal));
     }
 
     private void onResetClicked() {
         if (busy) return;
         String tok = nextActionToken();
-        resetMeta.setText("重置请求已提交 · tok=" + tok + "（等待服务确认…）");
+        resetMeta.setText(getString(R.string.meta_reset_submitted));
         runMailboxAction(MailboxClient.ACTION_RESET_CALIB, tok, null, false,
-                "已重置时序与手尺（运行时已确认）");
+                getString(R.string.toast_reset_ok));
     }
 
     private void onRetryClicked() {
         if (busy) return;
         String tok = nextActionToken();
-        retryMeta.setText("重试请求已提交 · tok=" + tok + "（等待服务确认…）");
+        retryMeta.setText(getString(R.string.meta_retry_submitted));
         runMailboxAction(MailboxClient.ACTION_RETRY_BACKEND, tok, null, false,
-                "已重试后端加载（运行时已确认）");
+                getString(R.string.toast_retry_ok));
     }
 
     private void showRestartConfirmDialog() {
         if (busy) return;
-        new ConfirmDialog(this, "确认重启追踪服务？",
-                "重启 pvrtrackingservice 会短暂中断 6DoF 定位与手追约 2~3 秒。\n\n"
-                        + "日常切换 Quest / 原厂手追无需重启服务，确认继续吗？",
-                "确认重启", this::restartTrackingService).show();
+        new ConfirmDialog(this,
+                getString(R.string.dialog_restart_title),
+                getString(R.string.dialog_restart_msg),
+                getString(R.string.dialog_restart_confirm),
+                this::restartTrackingService).show();
     }
 
     private boolean sleepInterruptible(long totalMs, long opGen) {
@@ -672,7 +701,8 @@ public class MainActivity extends Activity {
                         applySnapshot(errSnap);
                         scheduleAutoSync();
                         String err = retryRes.body.trim();
-                        showToast("后端重试失败 (code=" + retryRes.exitCode + ")" + (err.isEmpty() ? "" : ": " + err));
+                        showToast(getString(R.string.toast_retry_failed, retryRes.exitCode,
+                                err.isEmpty() ? "" : ": " + err));
                     });
                     return;
                 }
@@ -713,8 +743,8 @@ public class MainActivity extends Activity {
                             showColdLoading(initSnap);
                             optQuest.setEnabled(true);
                             optQuest.setAlpha(1f);
-                            engineBannerText.setText("正在后台加载原厂手追引擎，SLAM 不受影响 · 点击 Quest 卡片可取消并保持 Quest");
-                            showToast("正在后台加载原厂手追引擎，SLAM 不受影响...");
+                            engineBannerText.setText(getString(R.string.banner_cold_loading_cancel));
+                            showToast(getString(R.string.toast_stock_loading_start));
                         });
                     }
 
@@ -738,7 +768,7 @@ public class MainActivity extends Activity {
                             postUi(() -> {
                                 if (activeOpGen.get() != opGen) return;
                                 updatePills(progressSnap);
-                                optStock.setReadiness("后台加载中", Ui.AMBER, true);
+                                optStock.setReadiness(getString(R.string.card_cold_loading), Ui.AMBER, true);
                             });
                         }
                     }
@@ -791,45 +821,48 @@ public class MainActivity extends Activity {
                 scheduleAutoSync();
                 if (isReset || isRetry) {
                     TextView meta = isReset ? resetMeta : retryMeta;
-                    String verb = isReset ? "重置" : "重试";
+                    String verb = getString(isReset ? R.string.verb_reset : R.string.verb_retry);
                     if (res.exitCode == 0 && acked) {
-                        meta.setText("上次" + verb + "：" + clock.format(new Date()) + "（已生效）");
+                        meta.setText(getString(R.string.meta_action_done, verb, clock.format(new Date())));
                     } else if (res.exitCode == 0 && (!finalSnap.serviceAlive || "STOPPED".equals(finalSnap.runtimeState))) {
-                        meta.setText("上次" + verb + "：手追未运行（未受理）");
+                        meta.setText(getString(R.string.meta_action_stopped, verb));
                     } else if (res.exitCode == 0 && isRetry && finalSnap.runtimeFresh && "0".equals(finalSnap.questReady)) {
-                        meta.setText("上次重试：Quest 初始加载失败，需重启服务");
+                        meta.setText(getString(R.string.meta_retry_need_restart));
                     } else if (res.exitCode == 0) {
-                        meta.setText(verb + "未确认（等待手追活动帧）");
+                        meta.setText(getString(R.string.meta_action_pending, verb));
                     } else {
-                        meta.setText("上次" + verb + "：执行失败");
+                        meta.setText(getString(R.string.meta_action_failed, verb));
                     }
                 }
                 if (res.exitCode != 0) {
                     String err = res.body.trim();
-                    showToast("执行失败 (code=" + res.exitCode + ")" + (err.isEmpty() ? "" : ": " + err));
+                    showToast(getString(R.string.toast_action_failed, res.exitCode,
+                            err.isEmpty() ? "" : ": " + err));
                 } else if (!acked) {
                     if (isReset || isRetry) {
-                        String verb = isReset ? "重置" : "重试";
+                        String verb = getString(isReset ? R.string.verb_reset : R.string.verb_retry);
                         if (!finalSnap.serviceAlive || "STOPPED".equals(finalSnap.runtimeState)) {
-                            showToast("当前手追未运行，" + verb + "未被受理（启动手追后再点一次）");
+                            showToast(getString(R.string.toast_ht_off_unacked, verb));
                         } else if (isRetry && finalSnap.runtimeFresh && "0".equals(finalSnap.questReady)) {
-                            showToast("Quest 初始加载失败，请点“重启服务”重新加载模型");
+                            showToast(getString(R.string.toast_quest_init_failed));
                         } else {
-                            showToast("已提交" + verb + "请求，等待运行时确认（手追可能处于空闲）");
+                            showToast(getString(R.string.toast_token_pending, verb));
                         }
                     } else if (!finalSnap.serviceAlive || "STOPPED".equals(finalSnap.runtimeState)) {
-                        showToast("已写入请求 (" + arg + ")，当前手追服务已停止（重启后生效）");
+                        showToast(getString(R.string.toast_saved_stopped));
                     } else if (!finalSnap.runtimeFresh) {
-                        showToast("已写入请求 (" + arg + ")，运行时状态尚未同步（稍后刷新查看）");
+                        showToast(getString(R.string.toast_saved_unsynced));
                     } else if (STOCK.equals(expectedBackend) && "1".equals(finalSnap.stockFailed)) {
-                        showToast("原厂手追引擎加载失败，已保持 Quest 运行（SLAM 不受影响）");
+                        showToast(getString(R.string.toast_stock_failed_keep_quest));
                     } else if (STOCK.equals(expectedBackend) && "1".equals(finalSnap.stockInitializing)) {
-                        showToast("仍在后台加载原厂引擎，完成后会自动切换（无需重启服务）");
+                        showToast(getString(R.string.toast_stock_still_loading));
                     } else if (QUEST.equals(expectedBackend) && "0".equals(finalSnap.questReady)) {
-                        showToast("Quest 初始加载失败，请重启追踪服务以重新加载 Quest");
+                        showToast(getString(R.string.toast_quest_init_failed));
                     } else {
-                        String cur = finalSnap.activeBackend.isEmpty() ? "未回报" : finalSnap.activeBackend;
-                        showToast("已写入请求 (" + arg + ")，等待服务确认（当前运行：" + cur + "）");
+                        String cur = finalSnap.activeBackend.isEmpty()
+                                ? getString(R.string.status_unreported)
+                                : finalSnap.activeBackend;
+                        showToast(getString(R.string.toast_saved_waiting, cur));
                     }
                 } else {
                     showToast(successToast);
@@ -882,9 +915,9 @@ public class MainActivity extends Activity {
         allowQuestCancel = false;
         restartingService = true;
         setControlsEnabled(false, false);
-        btnRestart.setLabel("重启中…");
-        setHeaderStatus("重启中", Ui.AMBER, true, true);
-        showToast("正在重启 pvrtrackingservice...");
+        btnRestart.setLabel(getString(R.string.maint_restart_busy));
+        setHeaderStatus(getString(R.string.status_restarting), Ui.AMBER, true, true);
+        showToast(getString(R.string.toast_restarting));
         executor.execute(() -> {
             if (destroyed || activeOpGen.get() != opGen) return;
             MailboxClient.Reply res = mailbox.send(MailboxClient.ACTION_RESTART_SERVICE, "", 12000L);
@@ -898,12 +931,12 @@ public class MainActivity extends Activity {
             postUi(() -> {
                 if (activeOpGen.get() != opGen) return;
                 restartingService = false;
-                btnRestart.setLabel("重启服务…");
+                btnRestart.setLabel(getString(R.string.maint_restart_btn));
                 setControlsEnabled(true);
                 applySnapshot(snap);
                 scheduleAutoSync();
                 if (res.exitCode == 0) {
-                    showToast("pvrtrackingservice 已重启（新 PID 已上线）");
+                    showToast(getString(R.string.toast_restarted));
                     mainHandler.postDelayed(() -> {
                         if (!destroyed && resumed && !busy && !restartingService) {
                             refreshStatus(false);
@@ -911,7 +944,8 @@ public class MainActivity extends Activity {
                     }, 1500);
                 } else {
                     String err = res.body.trim();
-                    showToast("重启失败 (code=" + res.exitCode + ")" + (err.isEmpty() ? "" : ": " + err));
+                    showToast(getString(R.string.toast_restart_failed, res.exitCode,
+                            err.isEmpty() ? "" : ": " + err));
                 }
             });
         });
@@ -922,7 +956,7 @@ public class MainActivity extends Activity {
         statusPollInFlight = true;
         final long expectedGen = activeOpGen.get();
         if (logState != null && notifyToast) {
-            setLogState("刷新中…", Ui.ACCENT, true);
+            setLogState(getString(R.string.log_state_refreshing), Ui.ACCENT, true);
         }
         executor.execute(() -> {
             if (destroyed || activeOpGen.get() != expectedGen) {
@@ -939,7 +973,9 @@ public class MainActivity extends Activity {
                 if (activeOpGen.get() != expectedGen) return;
                 applySnapshot(snap);
                 if (notifyToast) {
-                    showToast(snap.daemonReachable ? "状态与日志已刷新" : "后台控制服务未响应");
+                    showToast(getString(snap.daemonReachable
+                            ? R.string.toast_refreshed
+                            : R.string.toast_daemon_unreachable));
                 }
                 scheduleAutoSync();
             });
@@ -973,17 +1009,21 @@ public class MainActivity extends Activity {
 
     private void markEnginePending(boolean wantQuest) {
         EngineOption target = wantQuest ? optQuest : optStock;
-        target.setState(false, "切换中…", Ui.ACCENT, "正在等待运行时确认", Ui.ACCENT);
-        showBanner(Glyph.PULSE, Ui.ACCENT, wantQuest ? "正在切换至 Quest 2 手追…" : "正在切回 PICO 原厂手追…");
-        setHeaderStatus("切换中", Ui.ACCENT, true, true);
+        target.setState(false, getString(R.string.status_switching_ellipsis), Ui.ACCENT,
+                getString(R.string.card_wait_runtime), Ui.ACCENT);
+        showBanner(Glyph.PULSE, Ui.ACCENT, getString(
+                wantQuest ? R.string.banner_switching_quest : R.string.banner_switching_stock));
+        setHeaderStatus(getString(R.string.status_switching), Ui.ACCENT, true, true);
     }
 
     private void showColdLoading(StatusSnapshot s) {
-        optQuest.setState(true, "运行中", Ui.SAGE, "原厂引擎就绪前保持 Quest 运行", 0);
-        optStock.setState(false, "后台加载中", Ui.AMBER, "首次加载 SNPE 模型约 4~6 秒", Ui.AMBER);
-        optStock.setReadiness("后台加载中", Ui.AMBER, true);
-        showBanner(Glyph.PULSE, Ui.AMBER, "正在后台加载原厂手追引擎，SLAM 不受影响…");
-        setHeaderStatus("切换中", Ui.AMBER, true, true);
+        optQuest.setState(true, getString(R.string.card_running), Ui.SAGE,
+                getString(R.string.card_hint_keep_quest), 0);
+        optStock.setState(false, getString(R.string.card_cold_loading), Ui.AMBER,
+                getString(R.string.card_hint_cold_sec), Ui.AMBER);
+        optStock.setReadiness(getString(R.string.card_cold_loading), Ui.AMBER, true);
+        showBanner(Glyph.PULSE, Ui.AMBER, getString(R.string.banner_cold_loading));
+        setHeaderStatus(getString(R.string.status_switching), Ui.AMBER, true, true);
         ambient.setAccent(Ui.AMBER);
     }
 
@@ -1017,25 +1057,27 @@ public class MainActivity extends Activity {
 
         if (!s.daemonReachable) {
             if (s.connecting) {
-                setHeaderStatus("连接中", Ui.ACCENT, true, true);
-                optQuest.setState(false, "读取中", Ui.NEUTRAL, "", 0);
-                optStock.setState(false, "读取中", Ui.NEUTRAL, "", 0);
+                setHeaderStatus(getString(R.string.status_connecting), Ui.ACCENT, true, true);
+                optQuest.setState(false, getString(R.string.status_reading), Ui.NEUTRAL, "", 0);
+                optStock.setState(false, getString(R.string.status_reading), Ui.NEUTRAL, "", 0);
                 engineBanner.setVisibility(View.GONE);
                 detControl.setSelectedIndex(-1);
-                detMeta.setText("读取中…");
+                detMeta.setText(getString(R.string.mm_meta_reading));
                 detDesc.setText("");
-                setLogState("连接中…", Ui.ACCENT, true);
+                setLogState(getString(R.string.log_state_connecting), Ui.ACCENT, true);
                 return;
             }
-            setHeaderStatus("未连接", Ui.AMBER, false, false);
-            optQuest.setState(false, "未知", Ui.NEUTRAL, "点击重试连接", 0);
-            optStock.setState(false, "未知", Ui.NEUTRAL, "点击重试连接", 0);
-            showBanner(Glyph.WARN, Ui.AMBER, "后台守护进程未响应：请确认 PicoHandEnhance Magisk 模块已刷入并生效，点击任一引擎卡片可重试。");
+            setHeaderStatus(getString(R.string.status_disconnected), Ui.AMBER, false, false);
+            optQuest.setState(false, getString(R.string.status_unknown), Ui.NEUTRAL,
+                    getString(R.string.card_tap_retry), 0);
+            optStock.setState(false, getString(R.string.status_unknown), Ui.NEUTRAL,
+                    getString(R.string.card_tap_retry), 0);
+            showBanner(Glyph.WARN, Ui.AMBER, getString(R.string.banner_daemon_unreachable));
             detControl.setSelectedIndex(-1);
-            detMeta.setText("未知");
-            detDesc.setText("连接守护进程后显示当前检测频率。");
+            detMeta.setText(getString(R.string.status_unknown));
+            detDesc.setText(getString(R.string.det_desc_disconnected));
             ambient.setAccent(Ui.AMBER);
-            setLogState("未连接", Ui.AMBER, false);
+            setLogState(getString(R.string.log_state_disconnected), Ui.AMBER, false);
             return;
         }
 
@@ -1055,64 +1097,83 @@ public class MainActivity extends Activity {
         // Header status
         int accent = Ui.ACCENT;
         if (stopped) {
-            setHeaderStatus(s.serviceAlive ? "手追未开启" : "服务离线", Ui.NEUTRAL, false, false);
+            setHeaderStatus(getString(s.serviceAlive ? R.string.status_ht_off : R.string.status_svc_offline),
+                    Ui.NEUTRAL, false, false);
             accent = Ui.AMBER;
         } else if (stale) {
-            setHeaderStatus("待同步", Ui.AMBER, true, false);
+            setHeaderStatus(getString(R.string.status_pending_sync), Ui.AMBER, true, false);
             accent = Ui.AMBER;
         } else if (stockLoading) {
-            setHeaderStatus("切换中", Ui.AMBER, true, true);
+            setHeaderStatus(getString(R.string.status_switching), Ui.AMBER, true, true);
             accent = Ui.AMBER;
         } else if (mismatch || unreported) {
-            setHeaderStatus(unreported ? "未回报" : "切换中", Ui.AMBER, true, false);
+            setHeaderStatus(getString(unreported ? R.string.status_unreported : R.string.status_switching),
+                    Ui.AMBER, true, false);
             accent = Ui.AMBER;
         } else {
-            setHeaderStatus(activeQuest ? "Quest 2 HTA" : "PICO 原厂", Ui.SAGE, true, false);
+            setHeaderStatus(getString(activeQuest ? R.string.status_quest_active : R.string.status_stock_active),
+                    Ui.SAGE, true, false);
         }
         ambient.setAccent(accent);
 
         // Engine cards
         String activeHint = stopped
-                ? (s.serviceAlive ? "手追关闭，开启手追后生效" : "服务未运行，启动后生效")
-                : stale ? "等待手追会话启动" : "当前引擎";
+                ? getString(s.serviceAlive ? R.string.card_hint_ht_off : R.string.card_hint_svc_off)
+                : stale ? getString(R.string.card_hint_wait_session) : getString(R.string.card_hint_current);
         if (activeQuest) {
             if (stockLoading) {
                 showColdLoading(s);
-                engineBannerText.setText("正在后台加载原厂手追引擎，SLAM 不受影响 · 点击 Quest 卡片可取消并保持 Quest");
+                engineBannerText.setText(getString(R.string.banner_cold_loading_cancel));
             } else {
                 optQuest.setState(true,
-                        stopped ? "已停止" : stale ? "待激活" : degraded ? "已降级" : unreported ? "已请求 · 未回报" : "运行中",
+                        getString(stopped ? R.string.card_stopped
+                                : stale ? R.string.card_waiting_active
+                                : degraded ? R.string.card_degraded
+                                : unreported ? R.string.card_requested_unreported
+                                : R.string.card_running),
                         stopped || stale || degraded || unreported ? Ui.AMBER : Ui.SAGE, activeHint, 0);
+                String stockHint = !s.origLibExists
+                        ? getString(R.string.card_hint_stock_missing)
+                        : stockFailed
+                                ? getString(R.string.card_hint_stock_failed)
+                                : getString(R.string.card_hint_switch_stock);
                 optStock.setState(false,
-                        stockFailed ? "加载失败" : mismatch ? "已请求" : "待命",
+                        getString(stockFailed ? R.string.card_load_failed
+                                : mismatch ? R.string.card_requested
+                                : R.string.card_standby),
                         stockFailed ? Ui.DANGER : mismatch ? Ui.AMBER : Ui.NEUTRAL,
-                        stockFailed ? "原厂库加载失败，点击重试（无需重启）" : "点击切换到原厂引擎", 0);
+                        stockHint, 0);
             }
         } else {
             optStock.setState(true,
-                    stopped ? "已停止" : stale ? "待激活" : unreported ? "已请求 · 未回报" : "运行中",
+                    getString(stopped ? R.string.card_stopped
+                            : stale ? R.string.card_waiting_active
+                            : unreported ? R.string.card_requested_unreported
+                            : R.string.card_running),
                     stopped || stale || unreported ? Ui.AMBER : Ui.SAGE, activeHint, 0);
             optQuest.setState(false,
-                    degraded ? "已降级" : mismatch ? "已请求" : "待命",
+                    getString(degraded ? R.string.card_degraded
+                            : mismatch ? R.string.card_requested
+                            : R.string.card_standby),
                     degraded || mismatch ? Ui.AMBER : Ui.NEUTRAL,
-                    degraded ? "Quest 故障已降级，点击重试恢复" : "点击切换到 Quest 2 手追", 0);
+                    getString(degraded ? R.string.card_hint_quest_degraded : R.string.card_hint_switch_quest), 0);
         }
 
         if (!stockLoading) {
             if (!s.serviceAlive) {
-                showBanner(Glyph.WARN, Ui.AMBER, "pvrtrackingservice 当前未运行，切换配置会在服务启动后生效。");
+                showBanner(Glyph.WARN, Ui.AMBER, getString(R.string.banner_svc_offline));
             } else if (stopped) {
-                showBanner(Glyph.WARN, Ui.AMBER, "手追功能当前未开启，切换配置会在开启手追后生效。");
+                showBanner(Glyph.WARN, Ui.AMBER, getString(R.string.banner_ht_stopped));
             } else if (stale) {
-                showBanner(Glyph.WARN, Ui.AMBER, "pvrtrackingservice 已启动但尚未回报本次进程的手追状态（可能处于手柄模式或刚重启）。");
+                showBanner(Glyph.WARN, Ui.AMBER, getString(R.string.banner_stale));
             } else if (degraded) {
-                showBanner(Glyph.WARN, Ui.AMBER, "Quest 引擎已故障降级至原厂，点击 Quest 卡片可直接重试恢复。");
+                showBanner(Glyph.WARN, Ui.AMBER, getString(R.string.banner_degraded));
             } else if (stockFailed && activeQuest) {
-                showBanner(Glyph.WARN, Ui.DANGER, "原厂手追引擎加载失败，已保持 Quest 运行，点击原厂卡片可重试加载。");
+                showBanner(Glyph.WARN, Ui.DANGER, getString(R.string.banner_stock_failed));
             } else if (mismatch) {
-                showBanner(Glyph.PULSE, Ui.AMBER, "请求的引擎与当前运行引擎不一致，等待服务确认…");
+                showBanner(Glyph.PULSE, Ui.AMBER, getString(R.string.banner_mismatch));
             } else if (!s.origLibExists) {
-                showBanner(Glyph.WARN, Ui.AMBER, "未检测到 libHandTracking_orig.so，双引擎模块可能未生效。");
+                showBanner(Glyph.WARN, Ui.AMBER, getString(R.string.banner_orig_missing));
             } else {
                 engineBanner.setVisibility(View.GONE);
             }
@@ -1128,38 +1189,41 @@ public class MainActivity extends Activity {
         }
         detControl.setSelectedIndex(detIndex);
         if ("1".equals(want)) {
-            detDesc.setText("配置为逐帧重检，丢手后重新捕获最快，功耗与发热最高。");
+            detDesc.setText(getString(R.string.det_desc_1));
         } else if ("2".equals(want)) {
-            detDesc.setText("配置为每 2 帧周期重检，重新捕获比默认档更快，功耗略高。");
+            detDesc.setText(getString(R.string.det_desc_2));
         } else if ("3".equals(want)) {
-            detDesc.setText("配置为每 3 帧周期重检，流畅与功耗更均衡（默认；30 Hz 手柄模式自动上限 2）。");
+            detDesc.setText(getString(R.string.det_desc_3));
         } else if (detIndex >= 0) {
-            detDesc.setText("配置为每 " + want + " 帧周期重检，功耗更低（30 Hz 手柄模式自动上限 2）。");
+            detDesc.setText(getString(R.string.det_desc_n, want));
         } else {
-            detDesc.setText("当前为自定义重检间隔 " + s.detIntervalVal + "，选择任一档位即可恢复预设。");
+            detDesc.setText(getString(R.string.det_desc_custom, s.detIntervalVal));
         }
-        String propTag = "配置=" + (s.detIntervalVal.isEmpty() ? "默认(3)" : s.detIntervalVal);
+        String propTag = getString(R.string.det_meta_cfg,
+                s.detIntervalVal.isEmpty() ? getString(R.string.det_meta_default) : s.detIntervalVal);
         boolean detPending = fresh && !s.rtDetInterval.isEmpty() && !want.equals(s.rtDetInterval);
         if (fresh && !s.rtDetInterval.isEmpty()) {
-            propTag += " · 运行时配置=" + s.rtDetInterval + (detPending ? "（待生效）" : "");
+            propTag += getString(R.string.det_meta_rt, s.rtDetInterval)
+                    + (detPending ? getString(R.string.det_meta_pending) : "");
         }
         if (fresh && "1".equals(s.controllerMode)) {
-            propTag += " · 30Hz≤2";
+            propTag += getString(R.string.det_meta_ctrl_cap);
         }
         detMeta.setText(propTag);
         detMeta.setTextColor(detPending ? Ui.AMBER : Ui.TEXT_3);
 
         if (lastLogRefreshClock.isEmpty()) {
-            setLogState("状态已同步", Ui.SAGE, false);
+            setLogState(getString(R.string.log_state_synced), Ui.SAGE, false);
         } else {
-            setLogState("日志 " + lastLogRefreshClock, Ui.SAGE, false);
+            setLogState(getString(R.string.log_state_clock, lastLogRefreshClock), Ui.SAGE, false);
         }
     }
 
     private void renderMultimodal(StatusSnapshot s) {
         if (!s.daemonReachable) {
-            mmBadge.set(s.connecting ? "读取中" : "状态未知", Ui.NEUTRAL, false);
-            mmMeta.setText(s.connecting ? "读取中…" : "连接守护进程后显示");
+            mmBadge.set(getString(s.connecting ? R.string.mm_badge_reading : R.string.mm_badge_unknown),
+                    Ui.NEUTRAL, false);
+            mmMeta.setText(getString(s.connecting ? R.string.mm_meta_reading : R.string.mm_meta_disconnected));
             mmEnableRow.setChecked(false, false);
             mmSuppressRow.setChecked(false, false);
             mmCmControl.setSelectedIndex(-1);
@@ -1167,9 +1231,9 @@ public class MainActivity extends Activity {
             return;
         }
         if (s.mmLayerInstalled) {
-            mmBadge.set("扩展层已就绪", Ui.SAGE, false);
+            mmBadge.set(getString(R.string.mm_badge_ready), Ui.SAGE, false);
         } else {
-            mmBadge.set("未挂载（需装模块并重启）", Ui.AMBER, false);
+            mmBadge.set(getString(R.string.mm_badge_unmounted), Ui.AMBER, false);
         }
         boolean mmOn = !"0".equals(s.mmEnableVal);
         boolean suppressOn = !"0".equals(s.mmSuppressVal);
@@ -1183,92 +1247,98 @@ public class MainActivity extends Activity {
             }
         }
         mmCmControl.setSelectedIndex(cmIndex);
-        mmCmMeta.setText(cmIndex >= 0 ? "" : "自定义 " + cm + " cm");
-        mmMeta.setText("forwardloader · mm=" + (mmOn ? "1" : "0")
-                + " · suppress=" + (suppressOn ? "1" : "0") + " · " + cm + "cm");
+        mmCmMeta.setText(cmIndex >= 0 ? "" : getString(R.string.mm_cm_custom, cm));
+        mmMeta.setText(getString(R.string.mm_meta_summary,
+                getString(mmOn ? R.string.state_on : R.string.state_off),
+                getString(suppressOn ? R.string.state_on : R.string.state_off),
+                cm));
     }
 
     private void updatePills(StatusSnapshot s) {
         if (!s.daemonReachable) {
-            chipPid.set("PID —", Ui.NEUTRAL, false);
-            chipRuntime.set(s.connecting ? "守护进程 · 连接中" : "守护进程 · 未连接",
+            chipPid.set(getString(R.string.pill_pid_none), Ui.NEUTRAL, false);
+            chipRuntime.set(getString(s.connecting ? R.string.pill_daemon_connecting : R.string.pill_daemon_disconnected),
                     s.connecting ? Ui.ACCENT : Ui.AMBER, s.connecting);
-            chipInput.set("输入 · 未知", Ui.NEUTRAL, false);
+            chipInput.set(getString(R.string.pill_input_unknown), Ui.NEUTRAL, false);
             chipCtrl.setVisibility(View.GONE);
-            chipLib.set("双引擎库 · 未知", Ui.NEUTRAL, false);
-            optQuest.setReadiness("引擎状态未知", Ui.NEUTRAL, false);
-            optStock.setReadiness("引擎状态未知", Ui.NEUTRAL, false);
+            chipLib.set(getString(R.string.pill_lib_unknown), Ui.NEUTRAL, false);
+            optQuest.setReadiness(getString(R.string.ready_unknown), Ui.NEUTRAL, false);
+            optStock.setReadiness(getString(R.string.ready_unknown), Ui.NEUTRAL, false);
             return;
         }
 
         boolean fresh = s.serviceAlive && s.runtimeFresh;
         String shownPid = s.serviceAlive ? (!s.servicePid.isEmpty() ? s.servicePid : s.pid) : "—";
         if (shownPid.isEmpty()) shownPid = "—";
-        chipPid.set("PID " + shownPid + " · 热切 #"
-                        + ((fresh && s.switchGen >= 0) ? String.valueOf(s.switchGen) : "—"),
+        chipPid.set(getString(R.string.pill_pid_gen, shownPid,
+                        (fresh && s.switchGen >= 0) ? String.valueOf(s.switchGen) : "—"),
                 s.serviceAlive ? Ui.SAGE : Ui.NEUTRAL, false);
 
         if (!s.serviceAlive) {
-            chipRuntime.set("追踪服务 · 离线", Ui.NEUTRAL, false);
+            chipRuntime.set(getString(R.string.pill_rt_offline), Ui.NEUTRAL, false);
         } else if (!s.runtimeFresh) {
-            chipRuntime.set("运行时 · 待同步", Ui.AMBER, true);
+            chipRuntime.set(getString(R.string.pill_rt_pending), Ui.AMBER, true);
         } else if ("STOPPED".equals(s.runtimeState)) {
-            chipRuntime.set("运行时 · STOPPED", Ui.NEUTRAL, false);
+            chipRuntime.set(getString(R.string.pill_rt_stopped), Ui.NEUTRAL, false);
+        } else if ("RUNNING".equals(s.runtimeState)) {
+            chipRuntime.set(getString(R.string.pill_rt_running), Ui.SAGE, false);
+        } else if (s.runtimeState.isEmpty()) {
+            chipRuntime.set(getString(R.string.pill_rt_synced), Ui.SAGE, false);
         } else {
-            chipRuntime.set("运行时 · " + (s.runtimeState.isEmpty() ? "已同步" : s.runtimeState), Ui.SAGE, false);
+            chipRuntime.set(getString(R.string.pill_rt_state, s.runtimeState), Ui.SAGE, false);
         }
 
         if ("0".equals(s.activeInputDevice)) {
-            chipInput.set("输入 · 手柄", Ui.SAGE, false);
+            chipInput.set(getString(R.string.pill_input_ctrl), Ui.SAGE, false);
         } else if ("1".equals(s.activeInputDevice)) {
-            chipInput.set("输入 · 裸手", Ui.ACCENT, false);
+            chipInput.set(getString(R.string.pill_input_hand), Ui.ACCENT, false);
         } else {
-            chipInput.set("输入 · 未回报", Ui.NEUTRAL, false);
+            chipInput.set(getString(R.string.pill_input_unreported), Ui.NEUTRAL, false);
         }
 
         if (fresh && "1".equals(s.controllerMode)) {
             chipCtrl.setVisibility(View.VISIBLE);
-            chipCtrl.set("手柄模式 · 被动 30 Hz", Ui.AMBER, false);
+            chipCtrl.set(getString(R.string.pill_ctrl_mode), Ui.AMBER, false);
         } else {
             chipCtrl.setVisibility(View.GONE);
         }
 
         if (s.origLibExists) {
-            chipLib.set("双引擎库 · 已安装", Ui.SAGE, false);
+            chipLib.set(getString(R.string.pill_lib_ok), Ui.SAGE, false);
         } else {
-            chipLib.set("双引擎库 · 缺少 orig.so", Ui.AMBER, false);
+            chipLib.set(getString(R.string.pill_lib_missing), Ui.AMBER, false);
         }
 
         if (!s.serviceAlive) {
-            optQuest.setReadiness("服务离线", Ui.NEUTRAL, false);
-            optStock.setReadiness("服务离线", Ui.NEUTRAL, false);
+            optQuest.setReadiness(getString(R.string.ready_offline), Ui.NEUTRAL, false);
+            optStock.setReadiness(getString(R.string.ready_offline), Ui.NEUTRAL, false);
             return;
         }
         if (!fresh) {
-            optQuest.setReadiness("待同步", Ui.NEUTRAL, false);
-            optStock.setReadiness("待同步", Ui.NEUTRAL, false);
+            optQuest.setReadiness(getString(R.string.ready_pending), Ui.NEUTRAL, false);
+            optStock.setReadiness(getString(R.string.ready_pending), Ui.NEUTRAL, false);
             return;
         }
         if ("1".equals(s.questDegraded)) {
-            optQuest.setReadiness("已降级", Ui.AMBER, false);
+            optQuest.setReadiness(getString(R.string.card_degraded), Ui.AMBER, false);
         } else if ("1".equals(s.questReady)) {
-            optQuest.setReadiness("引擎就绪", Ui.SAGE, false);
+            optQuest.setReadiness(getString(R.string.ready_ok), Ui.SAGE, false);
         } else if (s.questReady.isEmpty()) {
-            optQuest.setReadiness("未回报", Ui.NEUTRAL, false);
+            optQuest.setReadiness(getString(R.string.status_unreported), Ui.NEUTRAL, false);
         } else {
-            optQuest.setReadiness("未就绪", Ui.NEUTRAL, false);
+            optQuest.setReadiness(getString(R.string.ready_not_ready), Ui.NEUTRAL, false);
         }
 
         if ("1".equals(s.stockInitializing)) {
-            optStock.setReadiness("后台加载中", Ui.AMBER, true);
+            optStock.setReadiness(getString(R.string.card_cold_loading), Ui.AMBER, true);
         } else if ("1".equals(s.stockFailed)) {
-            optStock.setReadiness("加载失败", Ui.DANGER, false);
+            optStock.setReadiness(getString(R.string.card_load_failed), Ui.DANGER, false);
         } else if ("1".equals(s.stockReady)) {
-            optStock.setReadiness("引擎就绪", Ui.SAGE, false);
+            optStock.setReadiness(getString(R.string.ready_ok), Ui.SAGE, false);
         } else if (s.stockReady.isEmpty()) {
-            optStock.setReadiness("未回报", Ui.NEUTRAL, false);
+            optStock.setReadiness(getString(R.string.status_unreported), Ui.NEUTRAL, false);
         } else {
-            optStock.setReadiness("未加载 · 首次切换时加载", Ui.NEUTRAL, false);
+            optStock.setReadiness(getString(R.string.ready_unloaded), Ui.NEUTRAL, false);
         }
     }
 
@@ -1288,7 +1358,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (s.logLines.isEmpty()) {
-            TextView empty = Ui.text(this, "暂无 QuestHandTracking 日志", 14, Ui.TEXT_3, Ui.MONO);
+            TextView empty = Ui.text(this, getString(R.string.log_empty), 14, Ui.TEXT_3, Ui.MONO);
             empty.setGravity(Gravity.CENTER);
             logList.addView(empty, new LinearLayout.LayoutParams(-1, dp(108)));
             return;
@@ -1356,7 +1426,7 @@ public class MainActivity extends Activity {
         optQuest.setAlpha(a);
         optStock.setAlpha(a);
         if (busy) {
-            setLogState("执行中…", Ui.ACCENT, true);
+            setLogState(getString(R.string.log_state_busy), Ui.ACCENT, true);
         }
     }
 

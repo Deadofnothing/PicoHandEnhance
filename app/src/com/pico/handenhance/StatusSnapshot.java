@@ -41,14 +41,12 @@ final class StatusSnapshot {
     static StatusSnapshot unreachable(String reason) {
         StatusSnapshot s = new StatusSnapshot();
         s.daemonReachable = false;
-        s.message = (reason == null || reason.isEmpty())
-                ? "后台控制守护进程未响应（请确认 Magisk 模块已启用）"
-                : reason;
+        s.message = reason == null ? "" : reason;
         return s;
     }
 
-    static StatusSnapshot connecting() {
-        StatusSnapshot s = unreachable("正在连接后台守护进程…");
+    static StatusSnapshot connecting(String message) {
+        StatusSnapshot s = unreachable(message);
         s.connecting = true;
         return s;
     }

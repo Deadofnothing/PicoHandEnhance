@@ -30,12 +30,14 @@ final class MailboxClient {
 
     private static final int MAX_LOG_LINES = 8;
 
+    private final Context appContext;
     private final File mailboxDir;
     private final AtomicLong reqSeq = new AtomicLong(1L);
     private final Object publishLock = new Object();
     private volatile boolean closed = false;
 
     MailboxClient(Context context) {
+        appContext = context.getApplicationContext();
         File baseDir = context.createDeviceProtectedStorageContext().getFilesDir();
         mailboxDir = new File(baseDir, "mailbox");
         mailboxDir.mkdirs();
@@ -145,13 +147,13 @@ final class MailboxClient {
 
     Reply send(String action, String arg, long timeoutMs) {
         if (closed || Thread.currentThread().isInterrupted()) {
-            return new Reply(-1, "请求已取消");
+            return new Reply(-1, appContext.getString(R.string.ipc_cancelled));
         }
         if (mailboxDir == null) {
-            return new Reply(-1, "沙盒目录未初始化");
+            return new Reply(-1, appContext.getString(R.string.ipc_sandbox_uninit));
         }
         if (!mailboxDir.isDirectory() && !mailboxDir.mkdirs()) {
-            return new Reply(-1, "无法创建沙盒邮箱目录");
+            return new Reply(-1, appContext.getString(R.string.ipc_sandbox_mkdir_failed));
         }
 
         final long seq = reqSeq.getAndIncrement();
@@ -167,7 +169,7 @@ final class MailboxClient {
 
         synchronized (publishLock) {
             if (closed || Thread.currentThread().isInterrupted()) {
-                return new Reply(-1, "请求已取消");
+                return new Reply(-1, appContext.getString(R.string.ipc_cancelled));
             }
             try {
                 Files.write(tmpReq.toPath(), wire.getBytes(StandardCharsets.UTF_8));
@@ -179,7 +181,7 @@ final class MailboxClient {
                 }
             } catch (IOException e) {
                 tmpReq.delete();
-                return new Reply(-1, "写入邮箱请求失败: " + e.getMessage());
+                return new Reply(-1, appContext.getString(R.string.ipc_write_failed, String.valueOf(e.getMessage())));
             }
         }
 
@@ -208,11 +210,11 @@ final class MailboxClient {
         final boolean unpicked = reqFile.delete();
         replyFile.delete();
         if (cancelled) {
-            return new Reply(-1, unpicked ? "请求已取消" : "请求已提交但结果未知（客户端已关闭）");
+            return new Reply(-1, appContext.getString(
+                    unpicked ? R.string.ipc_cancelled : R.string.ipc_cancelled_unknown));
         }
-        return new Reply(-1, unpicked
-                ? "后台控制守护进程未响应（请确认 Magisk 模块已启用）"
-                : "守护进程已接收请求但响应超时（状态可能已变更，请刷新查看）");
+        return new Reply(-1, appContext.getString(
+                unpicked ? R.string.ipc_unreachable : R.string.ipc_timeout_picked));
     }
 
     private static Reply tryReadMatchingReply(File replyFile, String expectedId) {

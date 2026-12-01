@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PicoHandEnhance</string>
+    <string name="header_subtitle">Quest 2 HTA  ⇄  Stock PICO Hand Tracking</string>
+    <string name="btn_refresh">Refresh</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="footer_text">Rootless · Zero permissions · Device-protected sandbox IPC</string>
+
+    <string name="section_engine_title">Hand Tracking Engine</string>
+    <string name="section_engine_hint">Tap a card to hot-switch in 1 frame without restarting tracking</string>
+    <string name="engine_quest_title">Quest 2 Hand Tracking</string>
+    <string name="engine_quest_sub">HTA v2.10.0 · Dual-Engine Default</string>
+    <string name="engine_quest_foot">HTA 60 FPS · Instant hot-switch</string>
+    <string name="engine_stock_title">Stock PICO Hand Tracking</string>
+    <string name="engine_stock_sub">Built-in PICO Runtime</string>
+    <string name="engine_stock_foot">Stock SNPE engine · Cold-loads on first switch</string>
+
+    <string name="det_title">Detection Cadence</string>
+    <string name="det_seg_1">Every frame</string>
+    <string name="det_seg_2">Every 2</string>
+    <string name="det_seg_3">Default</string>
+    <string name="det_seg_4">Every 4</string>
+    <string name="det_seg_5">Every 5</string>
+    <string name="det_seg_6">Every 6</string>
+    <string name="det_desc_1">Re-detects every frame for the fastest hand re-acquisition, at highest power draw.</string>
+    <string name="det_desc_2">Re-detects every 2 frames for faster re-acquisition than default with slightly higher power draw.</string>
+    <string name="det_desc_3">Re-detects every 3 frames for balanced smoothness and battery life (default; capped at 2 in 30 Hz controller mode).</string>
+    <string name="det_desc_n">Re-detects every %1$s frames for lower power draw (capped at 2 in 30 Hz controller mode).</string>
+    <string name="det_desc_custom">Custom detection interval (%1$s). Tap any preset to restore.</string>
+    <string name="det_desc_disconnected">Connect to the background helper to view detection cadence.</string>
+    <string name="det_meta_cfg">Saved: %1$s</string>
+    <string name="det_meta_default">Default (3)</string>
+    <string name="det_meta_rt"> · Live: %1$s</string>
+    <string name="det_meta_pending"> (pending)</string>
+    <string name="det_meta_ctrl_cap"> · 30Hz≤2</string>
+
+    <string name="section_mm_title">OpenXR Multimodal</string>
+    <string name="section_mm_hint">Simultaneous hands and controllers (XR_META_simultaneous_hands_and_controllers)</string>
+    <string name="mm_title">Multimodal Extension Layer</string>
+    <string name="mm_toggle_title">Enable Multimodal Extension</string>
+    <string name="mm_toggle_desc">Allows OpenXR apps supporting simultaneous tracking to use hands and controllers together (applies on next app launch).</string>
+    <string name="mm_suppress_title">Held-Controller Ghost Hand Suppression</string>
+    <string name="mm_suppress_desc">Suppresses false hand detections next to a controller you are holding.</string>
+    <string name="mm_cm_title">Suppression Radius</string>
+    <string name="mm_cm_desc">Hands closer than this distance to a tracked controller are treated as holding it and suppressed.</string>
+    <string name="mm_cm_custom">Custom %1$s cm</string>
+    <string name="mm_badge_reading">Reading</string>
+    <string name="mm_badge_unknown">Unknown</string>
+    <string name="mm_badge_ready">Layer Ready</string>
+    <string name="mm_badge_unmounted">Not Mounted (Reboot Required)</string>
+    <string name="mm_meta_reading">Reading…</string>
+    <string name="mm_meta_disconnected">Available once connected</string>
+    <string name="mm_meta_summary">Layer: %1$s · Suppress: %2$s · %3$s cm</string>
+    <string name="state_on">On</string>
+    <string name="state_off">Off</string>
+
+    <string name="section_maint_title">Maintenance &amp; Diagnostics</string>
+    <string name="section_maint_hint">Use only if hand tracking behaves abnormally</string>
+    <string name="maint_reset_title">Reset Timing &amp; Hand Scale</string>
+    <string name="maint_reset_desc">Clears adaptive hand size and timestamp filters. Use if hand scale looks wrong or jitters.</string>
+    <string name="maint_reset_btn">Reset</string>
+    <string name="maint_reset_never">Last reset: none this session</string>
+    <string name="maint_retry_title">Retry Backend</string>
+    <string name="maint_retry_desc">Reloads a failed or degraded tracking engine without restarting the tracking service.</string>
+    <string name="maint_retry_btn">Retry</string>
+    <string name="maint_retry_never">Last retry: none this session</string>
+    <string name="maint_restart_title">Restart Tracking Service</string>
+    <string name="maint_restart_desc">Briefly interrupts 6DoF head tracking and hand tracking for 2–3 seconds. Use only for recovery.</string>
+    <string name="maint_restart_btn">Restart…</string>
+    <string name="maint_restart_busy">Restarting…</string>
+
+    <string name="dialog_restart_title">Restart Tracking Service?</string>
+    <string name="dialog_restart_msg">Restarting the tracking service briefly interrupts 6DoF tracking and hand tracking for 2–3 seconds.\n\nNormal Quest / Stock switching does not require a restart. Continue?</string>
+    <string name="dialog_restart_confirm">Restart</string>
+
+    <string name="log_title">Runtime Logs</string>
+    <string name="log_subtitle">Recent hand-tracking engine events</string>
+    <string name="log_empty">No recent hand-tracking log entries</string>
+    <string name="log_state_connecting">Connecting…</string>
+    <string name="log_state_disconnected">Disconnected</string>
+    <string name="log_state_refreshing">Refreshing…</string>
+    <string name="log_state_busy">Working…</string>
+    <string name="log_state_synced">Synced</string>
+    <string name="log_state_clock">Logs %1$s</string>
+
+    <string name="status_connecting">Connecting</string>
+    <string name="status_disconnected">Disconnected</string>
+    <string name="status_reading">Reading</string>
+    <string name="status_unknown">Unknown</string>
+    <string name="status_switching">Switching</string>
+    <string name="status_switching_ellipsis">Switching…</string>
+    <string name="status_restarting">Restarting</string>
+    <string name="status_ht_off">Hand Tracking Off</string>
+    <string name="status_svc_offline">Service Offline</string>
+    <string name="status_pending_sync">Pending Sync</string>
+    <string name="status_unreported">Unreported</string>
+    <string name="status_quest_active">Quest 2 HTA</string>
+    <string name="status_stock_active">Stock PICO</string>
+
+    <string name="card_tap_retry">Tap to retry connection</string>
+    <string name="card_wait_runtime">Waiting for runtime acknowledgment</string>
+    <string name="card_running">Running</string>
+    <string name="card_stopped">Stopped</string>
+    <string name="card_waiting_active">Waiting for session</string>
+    <string name="card_degraded">Degraded</string>
+    <string name="card_requested_unreported">Requested · Unreported</string>
+    <string name="card_requested">Requested</string>
+    <string name="card_standby">Standby</string>
+    <string name="card_cold_loading">Loading…</string>
+    <string name="card_load_failed">Load Failed</string>
+    <string name="card_hint_ht_off">Enable Hand Tracking in PICO Settings to activate</string>
+    <string name="card_hint_svc_off">Applies when tracking service starts</string>
+    <string name="card_hint_wait_session">Waiting for hand-tracking session</string>
+    <string name="card_hint_current">Active engine</string>
+    <string name="card_hint_keep_quest">Keeping Quest active while Stock loads</string>
+    <string name="card_hint_cold_sec">First SNPE load takes ~4–6 seconds</string>
+    <string name="card_hint_stock_failed">Stock load failed — tap to retry without restart</string>
+    <string name="card_hint_switch_stock">Tap to switch to Stock PICO engine</string>
+    <string name="card_hint_stock_missing">Stock backup missing — cannot switch to Stock</string>
+    <string name="card_hint_quest_degraded">Quest degraded — tap to retry recovery</string>
+    <string name="card_hint_switch_quest">Tap to switch to Quest 2 engine</string>
+
+    <string name="pill_pid_none">PID —</string>
+    <string name="pill_pid_gen">PID %1$s · Switches #%2$s</string>
+    <string name="pill_daemon_connecting">Helper · Connecting</string>
+    <string name="pill_daemon_disconnected">Helper · Offline</string>
+    <string name="pill_input_unknown">Input · Unknown</string>
+    <string name="pill_input_ctrl">Input · Controllers</string>
+    <string name="pill_input_hand">Input · Hands</string>
+    <string name="pill_input_unreported">Input · Unreported</string>
+    <string name="pill_ctrl_mode">Controller mode · Passive 30 Hz</string>
+    <string name="pill_lib_unknown">Stock Backup · Unknown</string>
+    <string name="pill_lib_ok">Stock Backup · Ready</string>
+    <string name="pill_lib_missing">Stock Backup · Missing</string>
+    <string name="pill_rt_offline">Tracking Service · Offline</string>
+    <string name="pill_rt_pending">Runtime · Pending</string>
+    <string name="pill_rt_stopped">Runtime · Hand Tracking Off</string>
+    <string name="pill_rt_running">Runtime · Active</string>
+    <string name="pill_rt_synced">Runtime · Synced</string>
+    <string name="pill_rt_state">Runtime · %1$s</string>
+
+    <string name="ready_unknown">Engine status unknown</string>
+    <string name="ready_offline">Service offline</string>
+    <string name="ready_pending">Pending sync</string>
+    <string name="ready_ok">Engine ready</string>
+    <string name="ready_not_ready">Not ready</string>
+    <string name="ready_unloaded">Idle · Loads on first switch</string>
+
+    <string name="banner_switching_quest">Switching to Quest 2 hand tracking…</string>
+    <string name="banner_switching_stock">Switching to Stock PICO hand tracking…</string>
+    <string name="banner_cold_loading">Loading Stock PICO engine in the background (6DoF unaffected)…</string>
+    <string name="banner_cold_loading_cancel">Loading Stock PICO engine in the background (6DoF unaffected) · Tap Quest card to cancel</string>
+    <string name="banner_daemon_unreachable">Background helper did not respond. Please check: (1) reboot once after flashing the Magisk module, (2) verify PicoHandEnhance is enabled in Magisk, and (3) ensure this APK and the Magisk ZIP came from the same build/release. Tap any engine card to retry.</string>
+    <string name="banner_svc_offline">Tracking service is not running. Your selection will apply once it starts.</string>
+    <string name="banner_ht_stopped">Hand tracking is currently disabled in PICO Settings. Enable Hand Tracking to activate.</string>
+    <string name="banner_stale">Tracking service is running but has not reported hand-tracking status yet (controller mode or recent restart).</string>
+    <string name="banner_degraded">Quest engine fell back to Stock after an error. Tap the Quest card to retry recovery.</string>
+    <string name="banner_stock_failed">Stock engine failed to load; Quest remains active. Tap the Stock card to retry.</string>
+    <string name="banner_mismatch">Requested engine differs from active engine; waiting for runtime confirmation…</string>
+    <string name="banner_orig_missing">Quest hand tracking is active, but the stock fallback library (libHandTracking_orig.so) was not backed up during install. Disable module, reboot once, and re-flash to enable Stock switching.</string>
+
+    <string name="toast_switched_quest">Switched to Quest 2 hand tracking</string>
+    <string name="toast_switched_stock">Switched to Stock PICO hand tracking</string>
+    <string name="toast_cancelled_stock">Cancelled Stock load and kept Quest 2 hand tracking</string>
+    <string name="toast_already_quest">Already using Quest 2 hand tracking</string>
+    <string name="toast_already_stock">Already using Stock PICO hand tracking</string>
+    <string name="toast_stock_loading_wait">Stock engine is loading in the background and will activate automatically</string>
+    <string name="toast_stock_loading_start">Loading Stock PICO engine in background (6DoF unaffected)…</string>
+    <string name="toast_stock_backup_missing">Stock fallback library is missing. Disable module, reboot once, and re-flash to enable Stock switching.</string>
+    <string name="toast_det_every_frame">Detection cadence set to every frame (1)</string>
+    <string name="toast_det_every_n">Detection cadence set to every %1$s frames</string>
+    <string name="toast_mm_on">Multimodal extension enabled (applies on next OpenXR app launch)</string>
+    <string name="toast_mm_off">Multimodal extension disabled (bypassed on next OpenXR app launch)</string>
+    <string name="toast_suppress_on">Held-controller hand suppression enabled</string>
+    <string name="toast_suppress_off">Held-controller hand suppression disabled</string>
+    <string name="toast_cm_set">Suppression radius set to %1$s cm</string>
+    <string name="toast_reset_ok">Timing and hand scale reset confirmed</string>
+    <string name="toast_retry_ok">Backend retry confirmed</string>
+    <string name="toast_retry_failed">Backend retry failed (code=%1$d)%2$s</string>
+    <string name="toast_action_failed">Action failed (code=%1$d)%2$s</string>
+    <string name="toast_restarting">Restarting tracking service…</string>
+    <string name="toast_restarted">Tracking service restarted</string>
+    <string name="toast_restart_failed">Restart failed (code=%1$d)%2$s</string>
+    <string name="toast_refreshed">Status and logs refreshed</string>
+    <string name="toast_daemon_unreachable">Background helper did not respond</string>
+    <string name="toast_ht_off_unacked">Hand tracking is currently off; %1$s was not processed (enable hand tracking and try again)</string>
+    <string name="toast_quest_init_failed">Quest initial load failed; use Restart Tracking Service to reload models</string>
+    <string name="toast_token_pending">Submitted %1$s request; waiting for runtime confirmation</string>
+    <string name="toast_saved_stopped">Saved setting; hand tracking is currently stopped (applies when active)</string>
+    <string name="toast_saved_unsynced">Saved setting; runtime status has not synced yet (refresh shortly)</string>
+    <string name="toast_stock_failed_keep_quest">Stock engine failed to load; kept Quest active (6DoF unaffected)</string>
+    <string name="toast_stock_still_loading">Stock engine is still loading in the background and will switch automatically</string>
+    <string name="toast_saved_waiting">Saved setting; waiting for runtime confirmation (active: %1$s)</string>
+
+    <string name="meta_reset_submitted">Reset request submitted (waiting for confirmation…)</string>
+    <string name="meta_retry_submitted">Retry request submitted (waiting for confirmation…)</string>
+    <string name="meta_action_done">Last %1$s: %2$s (applied)</string>
+    <string name="meta_action_stopped">Last %1$s: hand tracking off (not applied)</string>
+    <string name="meta_retry_need_restart">Last retry: Quest init failed; restart service</string>
+    <string name="meta_action_pending">%1$s pending (waiting for active hand frame)</string>
+    <string name="meta_action_failed">Last %1$s: failed</string>
+    <string name="verb_reset">reset</string>
+    <string name="verb_retry">retry</string>
+
+    <string name="ipc_connecting">Connecting to background helper…</string>
+    <string name="ipc_cancelled">Request cancelled</string>
+    <string name="ipc_cancelled_unknown">Request submitted but outcome unknown (client closed)</string>
+    <string name="ipc_sandbox_uninit">App sandbox directory not initialized</string>
+    <string name="ipc_sandbox_mkdir_failed">Could not create app sandbox mailbox directory</string>
+    <string name="ipc_write_failed">Failed to write mailbox request: %1$s</string>
+    <string name="ipc_unreachable">Background helper did not respond (reboot once after flashing, check Magisk module &amp; APK match)</string>
+    <string name="ipc_timeout_picked">Helper accepted request but timed out (refresh to check state)</string>
+</resources>

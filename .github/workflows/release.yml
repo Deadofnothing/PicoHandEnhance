@@ -63,12 +63,12 @@ jobs:
           set -euo pipefail
           if [[ -n "${PHE_KEYSTORE_BASE64}" ]]; then
             KS_FILE="${RUNNER_TEMP}/release.keystore"
-            printf '%s' "${PHE_KEYSTORE_BASE64}" | base64 -d > "${KS_FILE}"
+            trap 'rm -f "${KS_FILE}"' EXIT
+            printf '%s' "${PHE_KEYSTORE_BASE64}" | tr -d '\r\n ' | base64 -d > "${KS_FILE}"
             chmod 0600 "${KS_FILE}"
             python3 -B -X utf8 scripts/build.py \
               --keystore "${KS_FILE}" \
               --test-host
-            rm -f "${KS_FILE}"
           else
             if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
               echo "Tag releases require persistent PHE_KEYSTORE_BASE64, PHE_KEYSTORE_PASS, and PHE_KEY_ALIAS secrets." >&2
