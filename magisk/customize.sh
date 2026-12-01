@@ -72,13 +72,19 @@ fi
 #    any PICO binary.
 STOCK_HT_SHA256="567d21fab839d518d328bf61e875bba295e4a265fbad04747f79c3bfca267ea1"
 ORIG_DST="$MODPATH/system/lib64/libHandTracking_orig.so"
+# Avoid busybox `awk` (segfaults in Magisk standalone busybox on PICO OS 5.13.7);
+# extract the leading digest field with pure POSIX parameter expansion.
+sha256_of() {
+  _sha_line="$(sha256sum "$1" 2>/dev/null)" || return 1
+  printf '%s\n' "${_sha_line%%[[:space:]]*}"
+}
 is_stock_ht_lib() {
   [ -s "$1" ] || return 1
   # Verify 4-byte ELF magic (\x7fELF)
   if [ "$(od -An -tx1 -N4 "$1" 2>/dev/null | tr -d ' \n\r')" != "7f454c46" ]; then
     return 1
   fi
-  GOT_SHA="$(sha256sum "$1" 2>/dev/null | awk '{print $1}')"
+  GOT_SHA="$(sha256_of "$1")"
   if [ "$MODEL" = "A8110" ] && [ "$OS_VER" = "5.13.7" ]; then
     [ "$GOT_SHA" = "$STOCK_HT_SHA256" ] || return 1
     return 0
@@ -111,10 +117,10 @@ if ! is_stock_ht_lib "$ORIG_DST"; then
   do
     [ -n "$cand" ] || continue
     if is_stock_ht_lib "$cand"; then
-      SRC_SHA="$(sha256sum "$cand" 2>/dev/null | awk '{print $1}')"
+      SRC_SHA="$(sha256_of "$cand")"
       rm -f "$ORIG_DST.tmp"
       if [ -n "$SRC_SHA" ] && cp -f "$cand" "$ORIG_DST.tmp" && is_stock_ht_lib "$ORIG_DST.tmp"; then
-        TMP_SHA="$(sha256sum "$ORIG_DST.tmp" 2>/dev/null | awk '{print $1}')"
+        TMP_SHA="$(sha256_of "$ORIG_DST.tmp")"
         if [ "$TMP_SHA" = "$SRC_SHA" ] && mv -f "$ORIG_DST.tmp" "$ORIG_DST"; then
           ui_print "- Backed up stock libHandTracking.so from $cand"
           break
