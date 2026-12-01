@@ -743,7 +743,9 @@ std::string build_status_payload(bool include_logs = true) {
     out += "prop_mm_suppress=" + read_sysprop(kPropMmSuppress) + "\n";
     out += "prop_mm_suppress_cm=" + read_sysprop(kPropMmSuppressCm) + "\n";
     out += "active_input_device=" + read_sysprop(kPropActiveInput) + "\n";
-    out += std::string("orig_exists=") + (access(kOrigLibPath, F_OK) == 0 ? "1" : "0") + "\n";
+    struct stat ost {};
+    const bool orig_exists = (stat(kOrigLibPath, &ost) == 0 && S_ISREG(ost.st_mode) && ost.st_size > 4096);
+    out += std::string("orig_exists=") + (orig_exists ? "1" : "0") + "\n";
     out += std::string("mm_layer_installed=") + (is_mm_forwardloader_ready() ? "1" : "0") + "\n";
 
     for (const std::string& line : rt_lines) {
@@ -1037,6 +1039,23 @@ void handle_request(int mb_fd, uid_t uid, const Request& req) {
     publish_reply(mb_fd, uid, req.id, rc, body);
 }
 
+bool revalidate_mailbox_and_pkg(const std::string& mb_path, uid_t uid, ino_t ino, FileIdentity& pkg_id) {
+    struct stat cur_st {};
+    if (lstat(mb_path.c_str(), &cur_st) != 0 || !S_ISDIR(cur_st.st_mode) ||
+        cur_st.st_ino != ino || cur_st.st_uid != uid) {
+        return false;
+    }
+    if (file_identity_matches(kPackagesXmlPath, pkg_id)) {
+        return true;
+    }
+    FileIdentity refreshed_id{};
+    if (verify_companion_package(uid, refreshed_id) && refreshed_id.valid) {
+        pkg_id = refreshed_id;
+        return true;
+    }
+    return false;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1082,15 +1101,6 @@ int main(int argc, char** argv) {
 
     const std::string mb_path = std::string(kUsersRoot) + "/" + kPackageName + "/files/mailbox";
 
-    auto mailbox_and_pkg_valid = [&](uid_t uid, ino_t ino, const FileIdentity& pkg_id) -> bool {
-        struct stat cur_st {};
-        if (lstat(mb_path.c_str(), &cur_st) != 0 || !S_ISDIR(cur_st.st_mode) ||
-            cur_st.st_ino != ino || cur_st.st_uid != uid) {
-            return false;
-        }
-        return file_identity_matches(kPackagesXmlPath, pkg_id);
-    };
-
     while (true) {
         uid_t uid = 0;
         ino_t ino = 0;
@@ -1112,12 +1122,12 @@ int main(int argc, char** argv) {
         Request req;
         bool detached = false;
         while (true) {
-            if (!mailbox_and_pkg_valid(uid, ino, pkg_id)) {
+            if (!revalidate_mailbox_and_pkg(mb_path, uid, ino, pkg_id)) {
                 detached = true;
                 break;
             }
             if (!receive_request(mb_fd, uid, req)) break;
-            if (!mailbox_and_pkg_valid(uid, ino, pkg_id)) {
+            if (!revalidate_mailbox_and_pkg(mb_path, uid, ino, pkg_id)) {
                 detached = true;
                 break;
             }
@@ -1137,12 +1147,12 @@ int main(int argc, char** argv) {
                 usleep(100000);
             }
 
-            if (!mailbox_and_pkg_valid(uid, ino, pkg_id)) {
+            if (!revalidate_mailbox_and_pkg(mb_path, uid, ino, pkg_id)) {
                 break;
             }
 
             while (receive_request(mb_fd, uid, req)) {
-                if (!mailbox_and_pkg_valid(uid, ino, pkg_id)) {
+                if (!revalidate_mailbox_and_pkg(mb_path, uid, ino, pkg_id)) {
                     detached = true;
                     break;
                 }

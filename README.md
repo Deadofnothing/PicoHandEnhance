@@ -110,7 +110,10 @@ Prerequisites: Android NDK `26.1.10909125`, Android SDK Platform `android-35` + 
 python scripts/build.py --allow-ephemeral-keystore --test-host
 
 # Production build with your own persistent keystore (always install matching APK + ZIP from the same build)
-python scripts/build.py --keystore /path/to/release.keystore --ks-pass "<STORE_PASS>" --key-alias "<KEY_ALIAS>" --key-pass "<KEY_PASS>" --test-host
+# Pass signing passwords via PHE_KEYSTORE_PASS and PHE_KEY_PASS environment variables instead of CLI args
+export PHE_KEYSTORE_PASS="<STORE_PASS>"
+export PHE_KEY_PASS="<KEY_PASS>"
+python scripts/build.py --keystore /path/to/release.keystore --key-alias "<KEY_ALIAS>" --test-host
 
 # Verify repository boundaries and unit tests
 python scripts/check_repo.py --base-zip build/release/PicoHandEnhance-base-v1.0.0.zip
@@ -133,7 +136,7 @@ Pushing a tag `vX.Y.Z` matching `magisk/module.prop`, `app/AndroidManifest.xml`,
 **Emergency rollback via ADB** (if VR UI is unreachable):
 
 ```bash
-adb shell su -c "touch /data/adb/modules/pico_hand_enhance/disable && reboot"
+adb shell "su -c 'touch /data/adb/modules/pico_hand_enhance/disable && reboot'"
 ```
 
 Because all system overrides are mounted via Magisk, disabling or removing the module restores the stock PICO hand-tracking and OpenXR libraries cleanly on the next boot.

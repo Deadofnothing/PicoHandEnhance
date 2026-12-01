@@ -525,9 +525,12 @@ public class MainActivity extends Activity {
         if (restartingService) {
             return;
         }
+        StatusSnapshot s = last;
+        boolean fresh = s != null && s.serviceAlive && s.runtimeFresh;
+        boolean stockWarmReady = s != null && s.serviceAlive && s.runtimeFresh && "1".equals(s.stockReady);
         if (busy) {
-            if (!wantQuest && last != null && last.daemonReachable && !last.origLibExists
-                    && !(last.serviceAlive && last.runtimeFresh && STOCK.equals(last.activeBackend))) {
+            if (!wantQuest && s != null && s.daemonReachable && !s.origLibExists
+                    && !stockWarmReady && !(fresh && STOCK.equals(s.activeBackend))) {
                 showToast(getString(R.string.toast_stock_backup_missing));
                 return;
             }
@@ -546,12 +549,10 @@ public class MainActivity extends Activity {
                                     : R.string.toast_switched_stock));
             return;
         }
-        StatusSnapshot s = last;
-        if (!s.daemonReachable) {
+        if (s == null || !s.daemonReachable) {
             refreshStatus(true);
             return;
         }
-        boolean fresh = s.serviceAlive && s.runtimeFresh;
         boolean stockLoading = fresh && "1".equals(s.stockInitializing);
         boolean stockFailed = fresh && "1".equals(s.stockFailed);
         boolean degraded = fresh && "1".equals(s.questDegraded);
@@ -573,7 +574,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (!wantQuest && s.daemonReachable && !s.origLibExists
-                && !(fresh && STOCK.equals(s.activeBackend))) {
+                && !stockWarmReady && !(fresh && STOCK.equals(s.activeBackend))) {
             showToast(getString(R.string.toast_stock_backup_missing));
             return;
         }
@@ -1132,7 +1133,8 @@ public class MainActivity extends Activity {
                                 : unreported ? R.string.card_requested_unreported
                                 : R.string.card_running),
                         stopped || stale || degraded || unreported ? Ui.AMBER : Ui.SAGE, activeHint, 0);
-                String stockHint = !s.origLibExists
+                boolean stockWarmReady = fresh && "1".equals(s.stockReady);
+                String stockHint = (!s.origLibExists && !stockWarmReady)
                         ? getString(R.string.card_hint_stock_missing)
                         : stockFailed
                                 ? getString(R.string.card_hint_stock_failed)

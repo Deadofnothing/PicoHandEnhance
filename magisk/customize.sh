@@ -70,6 +70,7 @@ fi
 # 4. Preserve genuine stock PICO libHandTracking.so from the device itself as
 #    libHandTracking_orig.so so hot-switching to Stock works without redistributing
 #    any PICO binary.
+STOCK_HT_SHA256="567d21fab839d518d328bf61e875bba295e4a265fbad04747f79c3bfca267ea1"
 ORIG_DST="$MODPATH/system/lib64/libHandTracking_orig.so"
 is_stock_ht_lib() {
   [ -s "$1" ] || return 1
@@ -77,15 +78,23 @@ is_stock_ht_lib() {
   if [ "$(od -An -tx1 -N4 "$1" 2>/dev/null | tr -d ' \n\r')" != "7f454c46" ]; then
     return 1
   fi
-  # Reject our own dual-engine wrapper
-  if grep -aq "persist.pxr.quest_hand.enable" "$1" 2>/dev/null; then
-    return 1
+  GOT_SHA="$(sha256sum "$1" 2>/dev/null | awk '{print $1}')"
+  if [ "$MODEL" = "A8110" ] && [ "$OS_VER" = "5.13.7" ]; then
+    [ "$GOT_SHA" = "$STOCK_HT_SHA256" ] || return 1
+    return 0
   fi
+  # Untested device/firmware path (only reachable via /data/local/tmp/phe_allow_untested):
+  # require valid sha256, >= 1 MiB size, and fail-closed absence of our wrapper marker.
+  [ -n "$GOT_SHA" ] || return 1
+  FILE_SZ="$(wc -c < "$1" 2>/dev/null | tr -d ' \n\r')"
+  [ -n "$FILE_SZ" ] && [ "$FILE_SZ" -ge 1048576 ] 2>/dev/null || return 1
+  SCAN_RC="$( { { tr '\0' '\n' < "$1" 2>/dev/null; printf '%s:' "$?" >&3; } | { grep -Fq "persist.pxr.quest_hand.enable" 2>/dev/null; printf '%s' "$?" >&3; }; } 3>&1 )"
+  [ "$SCAN_RC" = "0:1" ] || return 1
   return 0
 }
 
 if ! is_stock_ht_lib "$ORIG_DST"; then
-  rm -f "$ORIG_DST"
+  rm -f "$ORIG_DST" "$ORIG_DST.tmp"
   MAGISK_MIRROR=""
   if command -v magisk >/dev/null 2>&1; then
     MP="$(magisk --path 2>/dev/null)"
@@ -102,9 +111,16 @@ if ! is_stock_ht_lib "$ORIG_DST"; then
   do
     [ -n "$cand" ] || continue
     if is_stock_ht_lib "$cand"; then
-      cp -f "$cand" "$ORIG_DST"
-      ui_print "- Backed up stock libHandTracking.so from $cand"
-      break
+      SRC_SHA="$(sha256sum "$cand" 2>/dev/null | awk '{print $1}')"
+      rm -f "$ORIG_DST.tmp"
+      if [ -n "$SRC_SHA" ] && cp -f "$cand" "$ORIG_DST.tmp" && is_stock_ht_lib "$ORIG_DST.tmp"; then
+        TMP_SHA="$(sha256sum "$ORIG_DST.tmp" 2>/dev/null | awk '{print $1}')"
+        if [ "$TMP_SHA" = "$SRC_SHA" ] && mv -f "$ORIG_DST.tmp" "$ORIG_DST"; then
+          ui_print "- Backed up stock libHandTracking.so from $cand"
+          break
+        fi
+      fi
+      rm -f "$ORIG_DST.tmp"
     fi
   done
 fi

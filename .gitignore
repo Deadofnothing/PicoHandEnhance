@@ -26,6 +26,15 @@ out/
 *.pem
 *.key
 
+# Quest 2 proprietary hand-tracking runtime files (never commit!)
+DETV62.bin
+DETV62.json
+DPEV30MG.ptl
+MGV30MG.ptl
+defaultfbx_L.msgpack
+defaultfbx_R.msgpack
+defaultfbx_restSkeletons.msgpack
+
 # Python & IDE caches
 __pycache__/
 *.py[cod]

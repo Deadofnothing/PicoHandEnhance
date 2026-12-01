@@ -42,6 +42,16 @@ FORBIDDEN_EXTS = {
     ".zip",
 }
 
+FORBIDDEN_FILENAMES = {
+    "detv62.bin",
+    "detv62.json",
+    "dpev30mg.ptl",
+    "mgv30mg.ptl",
+    "defaultfbx_l.msgpack",
+    "defaultfbx_r.msgpack",
+    "defaultfbx_restskeletons.msgpack",
+}
+
 FORBIDDEN_TEXT_PATTERNS = [
     (re.compile(r"C:\\Users\\[^\\\s]+", re.IGNORECASE), "Windows personal user path"),
     (re.compile(r"D:\\pico4-backup", re.IGNORECASE), "Local backup drive path"),
@@ -79,6 +89,9 @@ def check_repo_tree() -> list[str]:
     errors: list[str] = []
     for path in list_repo_files():
         rel = path.relative_to(REPO_ROOT).as_posix()
+        if path.name.lower() in FORBIDDEN_FILENAMES:
+            errors.append(f"Forbidden proprietary Quest runtime file in tree: {rel}")
+            continue
         if path.suffix.lower() in FORBIDDEN_EXTS:
             errors.append(f"Forbidden binary/secret artifact in tree: {rel}")
             continue

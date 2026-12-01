@@ -40,7 +40,12 @@ jobs:
         run: python3 -m pip install --no-cache-dir numpy
 
       - name: Build all native targets, APK, and base Magisk ZIP
-        run: python3 -B -X utf8 scripts/build.py --allow-ephemeral-keystore --test-host
+        run: |
+          python3 -B -X utf8 scripts/build.py \
+            --ndk "$ANDROID_HOME/ndk/26.1.10909125" \
+            --expect-ndk-version 26.1.10909125 \
+            --allow-ephemeral-keystore \
+            --test-host
 
       - name: Check repository and release boundaries
         run: |

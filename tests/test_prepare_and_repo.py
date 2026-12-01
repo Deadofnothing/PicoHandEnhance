@@ -1,7 +1,11 @@
 import builtins
+import bz2
 import hashlib
 import http.client
 import io
+import lzma
+import pickle
+import stat
 import struct
 import subprocess
 import sys
@@ -17,6 +21,37 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import check_repo
 import prepare_assets
+
+
+def _write_valid_base_zip(
+    path: Path,
+    *,
+    omit: set[str] | None = None,
+    overrides: dict[str, bytes] | None = None,
+    extra: dict[str, bytes] | None = None,
+) -> None:
+    omit = omit or set()
+    overrides = overrides or {}
+    extra = extra or {}
+    defaults: dict[str, bytes] = {
+        "META-INF/com/google/android/update-binary": b"#!/sbin/sh\n",
+        "META-INF/com/google/android/updater-script": b"#MAGISK\n",
+        "module.prop": b"id=pico_hand_enhance\nversion=v1.0.0\n",
+        "customize.sh": b"ui_print ok\n",
+        "post-fs-data.sh": b"#!/system/bin/sh\n",
+        "service.sh": b"#!/system/bin/sh\n",
+        "system/lib64/libHandTracking.so": b"\x7fELF",
+        "system/lib64/libopenxr_forwardloader.so": b"\x7fELF",
+        "system/lib/libopenxr_forwardloader.so": b"\x7fELF",
+        "bin/pico_hand_panel": b"\x7fELF",
+    }
+    with zipfile.ZipFile(path, "w") as zf:
+        for name, content in defaults.items():
+            if name in omit:
+                continue
+            zf.writestr(name, overrides.get(name, content))
+        for name, content in extra.items():
+            zf.writestr(name, content)
 
 
 class TestPrepareAssets(unittest.TestCase):
@@ -94,11 +129,16 @@ class TestPrepareAssets(unittest.TestCase):
         self.assertEqual(table, {"HTA_OP_INPUT": 0, "HTA_OP_OUTPUT": 1})
 
     def test_inject_into_base_zip(self) -> None:
+        self.assertEqual(
+            prepare_assets.REQUIRED_BASE_ZIP_ENTRIES,
+            frozenset(check_repo.ALLOWED_BASE_ZIP_ENTRIES),
+        )
         with tempfile.TemporaryDirectory() as td:
-            base = Path(td) / "base.zip"
-            out = Path(td) / "ready.zip"
-            with zipfile.ZipFile(base, "w") as zf:
-                zf.writestr("module.prop", "id=pico_hand_enhance\n")
+            root = Path(td)
+            base = root / "base.zip"
+            out = root / "ready.zip"
+            out2 = root / "ready2.zip"
+            _write_valid_base_zip(base)
             assets = {
                 "detv62_hta.qhta": b"QHTA1",
                 "dpe30_image_encoder.qhta": b"QHTA2",
@@ -107,21 +147,45 @@ class TestPrepareAssets(unittest.TestCase):
             }
             prepare_assets.inject_into_base_zip(base, out, assets)
             with zipfile.ZipFile(out, "r") as zf:
-                self.assertIn("module.prop", zf.namelist())
+                names = set(zf.namelist())
+                for req in prepare_assets.REQUIRED_BASE_ZIP_ENTRIES:
+                    self.assertIn(req, names)
                 for k, v in assets.items():
                     arc = f"system/etc/pxr/handtracking/quest/{k}"
                     self.assertEqual(hashlib.sha256(zf.read(arc)).hexdigest(), hashlib.sha256(v).hexdigest())
+
+            # Re-injecting over an existing 4-asset ready ZIP is allowed
+            updated_assets = {k: v + b"_v2" for k, v in assets.items()}
+            prepare_assets.inject_into_base_zip(out, out2, updated_assets)
+            with zipfile.ZipFile(out2, "r") as zf:
+                for k, v in updated_assets.items():
+                    arc = f"system/etc/pxr/handtracking/quest/{k}"
+                    self.assertEqual(zf.read(arc), v)
+
+            # Incomplete 2-entry ZIP must be rejected on inject as well
+            incomplete = root / "incomplete.zip"
+            with zipfile.ZipFile(incomplete, "w") as zf:
+                zf.writestr("module.prop", "id=pico_hand_enhance\n")
+                zf.writestr("system/lib64/libHandTracking.so", b"\x7fELF")
+            with self.assertRaisesRegex(ValueError, "missing required module entries"):
+                prepare_assets.inject_into_base_zip(incomplete, root / "bad_out.zip", assets)
 
     def test_validate_base_zip(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
 
-            # Valid PicoHandEnhance base ZIP
+            # Valid PicoHandEnhance base ZIP (all 10 required entries)
             good = root / "PicoHandEnhance-base-v1.0.0.zip"
-            with zipfile.ZipFile(good, "w") as zf:
+            _write_valid_base_zip(good)
+            prepare_assets.validate_base_zip(good)
+
+            # Incomplete 2-entry ZIP must be rejected
+            incomplete = root / "incomplete_two_entries.zip"
+            with zipfile.ZipFile(incomplete, "w") as zf:
                 zf.writestr("module.prop", "id=pico_hand_enhance\nversion=v1.0.0\n")
                 zf.writestr("system/lib64/libHandTracking.so", b"\x7fELF")
-            prepare_assets.validate_base_zip(good)
+            with self.assertRaisesRegex(ValueError, "missing required module entries"):
+                prepare_assets.validate_base_zip(incomplete)
 
             # Missing file
             with self.assertRaises(FileNotFoundError):
@@ -142,18 +206,54 @@ class TestPrepareAssets(unittest.TestCase):
 
             # Unrelated Magisk module ZIP
             other_mod = root / "other_module.zip"
-            with zipfile.ZipFile(other_mod, "w") as zf:
-                zf.writestr("module.prop", "id=other_module\n")
-                zf.writestr("system/lib64/libHandTracking.so", b"\x7fELF")
+            _write_valid_base_zip(other_mod, overrides={"module.prop": b"id=other_module\n"})
             with self.assertRaisesRegex(ValueError, "id=pico_hand_enhance"):
                 prepare_assets.validate_base_zip(other_mod)
 
             # Missing libHandTracking.so
             missing_so = root / "missing_so.zip"
-            with zipfile.ZipFile(missing_so, "w") as zf:
-                zf.writestr("module.prop", "id=pico_hand_enhance\n")
+            _write_valid_base_zip(missing_so, omit={"system/lib64/libHandTracking.so"})
             with self.assertRaisesRegex(ValueError, "libHandTracking.so"):
                 prepare_assets.validate_base_zip(missing_so)
+
+            # Empty required entry
+            empty_entry = root / "empty_entry.zip"
+            _write_valid_base_zip(empty_entry, overrides={"customize.sh": b""})
+            with self.assertRaisesRegex(ValueError, "empty required entries"):
+                prepare_assets.validate_base_zip(empty_entry)
+
+            # Duplicate entry
+            dup_zip = root / "dup.zip"
+            _write_valid_base_zip(dup_zip)
+            with zipfile.ZipFile(dup_zip, "a") as zf:
+                zf.writestr("customize.sh", b"duplicate\n")
+            with self.assertRaisesRegex(ValueError, "duplicate ZIP entries"):
+                prepare_assets.validate_base_zip(dup_zip)
+
+            # Symlink entry rejected
+            sym_zip = root / "symlink.zip"
+            _write_valid_base_zip(sym_zip, omit={"service.sh"})
+            with zipfile.ZipFile(sym_zip, "a") as zf:
+                zi = zipfile.ZipInfo("service.sh")
+                zi.create_system = 3
+                zi.external_attr = (stat.S_IFLNK | 0o777) << 16
+                zf.writestr(zi, b"/etc/passwd")
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                prepare_assets.validate_base_zip(sym_zip)
+
+            # Unexpected extra entry rejected
+            unexpected = root / "unexpected.zip"
+            _write_valid_base_zip(unexpected, extra={"evil.sh": b"echo hi\n"})
+            with self.assertRaisesRegex(ValueError, "unexpected entries"):
+                prepare_assets.validate_base_zip(unexpected)
+
+            # Existing ready ZIP with subset of 4 quest asset targets is allowed
+            ready_subset = root / "ready_subset.zip"
+            _write_valid_base_zip(
+                ready_subset,
+                extra={"system/etc/pxr/handtracking/quest/detv62_hta.qhta": b"QHTA"},
+            )
+            prepare_assets.validate_base_zip(ready_subset)
 
     def test_select_adb_serial(self) -> None:
         # Single device selected automatically
@@ -268,12 +368,14 @@ class TestPrepareAssets(unittest.TestCase):
                 self.headers = headers
                 self._body = body
                 self._final_url = final_url
+                self.read_limits: list[int] = []
 
             def geturl(self) -> str:
                 return self._final_url
 
-            def read(self) -> bytes:
-                return self._body
+            def read(self, n: int = -1) -> bytes:
+                self.read_limits.append(n)
+                return self._body if n < 0 else self._body[:n]
 
             def __enter__(self) -> "_FakeResp":
                 return self
@@ -301,11 +403,17 @@ class TestPrepareAssets(unittest.TestCase):
 
         # Cache redirected URL & retry transient 503 and IncompleteRead
         seen_urls: list[str] = []
+        good_range_resp = _FakeResp(
+            206,
+            {"Content-Type": "application/zip", "Content-Range": "bytes 2-5/10"},
+            b"abcd",
+            "https://cdn.example.test/final.zip",
+        )
         responses = [
             _FakeResp(206, {"Content-Type": "application/zip", "Content-Range": "bytes 0-0/10"}, b"0", "https://cdn.example.test/final.zip"),
             urllib.error.HTTPError("https://cdn.example.test/final.zip", 503, "Unavailable", {}, io.BytesIO(b"")),
             http.client.IncompleteRead(b"ab", 2),
-            _FakeResp(206, {"Content-Type": "application/zip", "Content-Range": "bytes 2-5/10"}, b"abcd", "https://cdn.example.test/final.zip"),
+            good_range_resp,
         ]
 
         def _fake_urlopen(req, timeout=60):
@@ -319,9 +427,231 @@ class TestPrepareAssets(unittest.TestCase):
             src = prepare_assets.open_http_range_source("https://example.test/redirect")
             self.assertEqual(src.size, 10)
             self.assertEqual(src.read_at(2, 4), b"abcd")
+            self.assertEqual(good_range_resp.read_limits, [5])
             self.assertEqual(seen_urls[0], "https://example.test/redirect")
             self.assertEqual(seen_urls[1:], ["https://cdn.example.test/final.zip"] * 3)
             self.assertEqual([c.args[0] for c in m_sleep.call_args_list], [1, 2])
+
+        # Reject mismatching Content-Range offset / end / total size
+        bad_cr_cases = [
+            "bytes 0-3/10",
+            "bytes 2-6/10",
+            "bytes 2-5/99",
+            "",
+        ]
+        for bad_cr in bad_cr_cases:
+            seq = [
+                _FakeResp(206, {"Content-Type": "application/zip", "Content-Range": "bytes 0-0/10"}, b"0", "https://cdn.example.test/ota.zip"),
+                _FakeResp(206, {"Content-Type": "application/zip", "Content-Range": bad_cr}, b"abcd", "https://cdn.example.test/ota.zip"),
+            ]
+            with mock.patch("urllib.request.urlopen", side_effect=lambda _req, timeout=60: seq.pop(0)):
+                src = prepare_assets.open_http_range_source("https://cdn.example.test/ota.zip")
+                with self.assertRaisesRegex(RuntimeError, "Unexpected Content-Range"):
+                    src.read_at(2, 4)
+
+        # Reject oversized response body without reading unbounded bytes
+        oversized_resp = _FakeResp(
+            206,
+            {"Content-Type": "application/zip", "Content-Range": "bytes 2-5/10"},
+            b"X" * 1024,
+            "https://cdn.example.test/ota.zip",
+        )
+        seq_over = [
+            _FakeResp(206, {"Content-Type": "application/zip", "Content-Range": "bytes 0-0/10"}, b"0", "https://cdn.example.test/ota.zip"),
+            oversized_resp,
+        ]
+        with mock.patch("urllib.request.urlopen", side_effect=lambda _req, timeout=60: seq_over.pop(0)):
+            src = prepare_assets.open_http_range_source("https://cdn.example.test/ota.zip")
+            with self.assertRaisesRegex(RuntimeError, "exceeded expected length"):
+                src.read_at(2, 4)
+            self.assertEqual(oversized_resp.read_limits, [5])
+
+    def test_find_payload_bin_with_fake_eocd_in_comment(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            zp = Path(td) / "ota_comment.zip"
+            payload_data = b"CrAU" + b"\x00" * 120
+            with zipfile.ZipFile(zp, "w", compression=zipfile.ZIP_STORED) as zf:
+                zf.writestr("META-INF/com/android/metadata", b"ota-type=AB\n")
+                zf.writestr("payload.bin", payload_data)
+                # Embed a fake EOCD signature (including 22+ bytes with bogus comment_len) in the ZIP comment
+                zf.comment = b"note " + b"PK\x05\x06" + b"\x00" * 16 + struct.pack("<H", 99) + b" trailing"
+
+            src, fh = prepare_assets.open_local_range_source(zp)
+            try:
+                off, sz = prepare_assets.find_payload_bin_offset_in_zip(src)
+                self.assertEqual(sz, len(payload_data))
+                self.assertEqual(src.read_at(off, 4), b"CrAU")
+            finally:
+                fh.close()
+
+    def test_output_input_path_alias_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            ota = root / "ota.zip"
+            base = root / "base.zip"
+            hta = root / "libhta_hexagon_runtime.so"
+            ota.write_bytes(b"ota")
+            _write_valid_base_zip(base)
+            hta.write_bytes(b"\x7fELF")
+
+            # Direct helper checks
+            with self.assertRaisesRegex(ValueError, "must not overwrite input path"):
+                prepare_assets.validate_output_paths(base_zip=base, out_zip=ota, quest_ota=ota)
+            with self.assertRaisesRegex(ValueError, "must not overwrite input path"):
+                prepare_assets.validate_output_paths(base_zip=base, out_zip=base, quest_ota=ota)
+            with self.assertRaisesRegex(ValueError, "must not overwrite input path"):
+                prepare_assets.validate_output_paths(base_zip=base, out_zip=hta, pico_hta_so=hta)
+
+            # --out-dir asset file aliasing an input path
+            alias_dir = root / "out"
+            alias_dir.mkdir()
+            alias_input = alias_dir / "detv62_hta.qhta"
+            alias_input.write_bytes(b"in")
+            with self.assertRaisesRegex(ValueError, "must not overwrite input path"):
+                prepare_assets.validate_output_paths(out_dir=alias_dir, quest_ota=alias_input)
+
+            # CLI main() rejects --out-zip aliasing --quest-ota or --base-zip BEFORE any extraction
+            with mock.patch.object(prepare_assets, "open_local_range_source") as m_open, mock.patch.object(
+                prepare_assets, "pull_pico_hta_so_via_adb"
+            ) as m_adb:
+                with self.assertRaisesRegex(ValueError, "must not overwrite input path"):
+                    prepare_assets.main(
+                        ["--quest-ota", str(ota), "--base-zip", str(base), "--out-zip", str(ota)]
+                    )
+                with self.assertRaisesRegex(ValueError, "must not overwrite input path"):
+                    prepare_assets.main(
+                        ["--quest-ota", str(ota), "--base-zip", str(base), "--out-zip", str(base)]
+                    )
+                m_open.assert_not_called()
+                m_adb.assert_not_called()
+
+    def test_ext4_sparse_non_extent_and_indirect_limits(self) -> None:
+        bs = 1024
+        img = bytearray(6 * bs)
+        # Superblock at offset 1024 (block 1)
+        struct.pack_into("<I", img, 1024 + 0x18, 0)       # log_block_size = 0 -> 1024 B
+        struct.pack_into("<I", img, 1024 + 0x28, 16)      # inodes_per_group = 16
+        struct.pack_into("<H", img, 1024 + 0x38, 0xEF53)  # ext4 magic
+        struct.pack_into("<I", img, 1024 + 0x4C, 1)       # rev_level = 1
+        struct.pack_into("<H", img, 1024 + 0x58, 128)     # inode_size = 128
+        # Group descriptor table at offset 2048 (block 2): inode_table_lo = block 3
+        struct.pack_into("<I", img, 2048 + 8, 3)
+        # Block 4: payload for direct block 0
+        img[4 * bs : 5 * bs] = b"A" * bs
+
+        # Inode 1 (index 0 at block 3): non-extent, 13,312 bytes (13 blocks), ptrs[0] = 4, ptrs[12] = 0 (sparse hole)
+        ino1_off = 3 * bs
+        struct.pack_into("<I", img, ino1_off + 4, 13312)
+        struct.pack_into("<I", img, ino1_off + 0x28, 4)
+
+        # Inode 2 (index 1 at block 3): non-extent with double-indirect ptrs[13] != 0
+        ino2_off = 3 * bs + 128
+        struct.pack_into("<I", img, ino2_off + 4, 4096)
+        struct.pack_into("<I", img, ino2_off + 0x28 + 13 * 4, 5)
+
+        # Inode 3 (index 2 at block 3): exceeds 64 MiB safety cap
+        ino3_off = 3 * bs + 256
+        struct.pack_into("<I", img, ino3_off + 4, 65 * 1024 * 1024)
+
+        class _MemImage:
+            def read(self, off: int, ln: int) -> bytes:
+                return bytes(img[off : off + ln])
+
+        fs = prepare_assets.ReadOnlyExt4(_MemImage())  # type: ignore[arg-type]
+        sparse_data = fs._read_inode_data(1)
+        self.assertEqual(len(sparse_data), 13312)
+        self.assertEqual(sparse_data[:bs], b"A" * bs)
+        self.assertEqual(sparse_data[bs:], b"\x00" * (13312 - bs))
+
+        with self.assertRaises(NotImplementedError):
+            fs._read_inode_data(2)
+
+        with self.assertRaisesRegex(ValueError, "safety limit"):
+            fs._read_inode_data(3)
+
+    def test_ptl_transposed_tensor_strides(self) -> None:
+        np = prepare_assets._require_numpy()
+
+        # Build a pickle invoking torch._utils._rebuild_tensor_v2(storage, offset, size, stride, False, OrderedDict())
+        class _FloatStorage:
+            pass
+
+        def _make_rebuild_pkl(offset: int, size: tuple[int, ...], stride: tuple[int, ...], numel: int) -> bytes:
+            out = bytearray()
+            out += b"\x80\x02"  # PROTO 2
+            out += b"ctorch._utils\n_rebuild_tensor_v2\n"
+            out += b"("  # MARK for args tuple
+            # Persistent ID: ('storage', <FloatStorage>, '0', 'cpu', numel)
+            out += b"("
+            out += pickle.dumps("storage", protocol=2)[2:-1]
+            out += b"ctorch\nFloatStorage\n"
+            out += pickle.dumps("0", protocol=2)[2:-1]
+            out += pickle.dumps("cpu", protocol=2)[2:-1]
+            out += pickle.dumps(numel, protocol=2)[2:-1]
+            out += b"tQ"  # TUPLE, BINPERSID
+            out += pickle.dumps(offset, protocol=2)[2:-1]
+            out += pickle.dumps(size, protocol=2)[2:-1]
+            out += pickle.dumps(stride, protocol=2)[2:-1]
+            out += b"\x89"  # NEWFALSE
+            out += b"ccollections\nOrderedDict\n)R"
+            out += b"tR."  # TUPLE, REDUCE, STOP
+            return bytes(out)
+
+        storage_arr = np.array([10.0, 20.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0], dtype=np.float32)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("archive/data/0", storage_arr.tobytes())
+        buf.seek(0)
+
+        with zipfile.ZipFile(buf, "r") as zf:
+            # Transposed (3, 2) view with stride (1, 3) starting at offset=2 -> [[0, 3], [1, 4], [2, 5]]
+            transposed_pkl = _make_rebuild_pkl(2, (3, 2), (1, 3), len(storage_arr))
+            arr = prepare_assets._unpickle_ptl_numpy(transposed_pkl, zf, "archive/data/")
+            expected = np.array([[0.0, 3.0], [1.0, 4.0], [2.0, 5.0]], dtype=np.float32)
+            np.testing.assert_array_equal(arr, expected)
+
+            # 0-d scalar tensor at offset=1 -> 20.0
+            scalar_pkl = _make_rebuild_pkl(1, (), (), len(storage_arr))
+            scalar = prepare_assets._unpickle_ptl_numpy(scalar_pkl, zf, "archive/data/")
+            self.assertEqual(scalar.shape, ())
+            self.assertEqual(float(scalar), 20.0)
+
+            # Out-of-bounds strided view rejected
+            oob_pkl = _make_rebuild_pkl(4, (3, 2), (1, 3), len(storage_arr))
+            with self.assertRaisesRegex(ValueError, "out of storage bounds"):
+                prepare_assets._unpickle_ptl_numpy(oob_pkl, zf, "archive/data/")
+
+    def test_bounded_ota_decompression_and_bounds(self) -> None:
+        # Valid bz2 / xz ops matching expected_len succeed; bombs exceeding expected_len fail
+        block = b"Z" * 4096
+        bomb = b"Z" * 8192
+        for op_type, comp_ok, comp_bomb in (
+            (1, bz2.compress(block), bz2.compress(bomb)),
+            (8, lzma.compress(block), lzma.compress(bomb)),
+        ):
+            src_ok = prepare_assets.ByteRangeSource(len(comp_ok), lambda o, l, d=comp_ok: d[o : o + l])
+            part_ok = {
+                "name": "odm",
+                "new_size": 4096,
+                "ops": [{"type": op_type, "data_offset": 0, "data_length": len(comp_ok), "dst_extents": [(0, 1)]}],
+            }
+            lazy_ok = prepare_assets.LazyOtaPartition(src_ok, 0, 4096, part_ok, data_len=len(comp_ok))
+            self.assertEqual(lazy_ok._decompress_op(0), block)
+
+            src_bomb = prepare_assets.ByteRangeSource(len(comp_bomb), lambda o, l, d=comp_bomb: d[o : o + l])
+            part_bomb = {
+                "name": "odm",
+                "new_size": 4096,
+                "ops": [{"type": op_type, "data_offset": 0, "data_length": len(comp_bomb), "dst_extents": [(0, 1)]}],
+            }
+            lazy_bomb = prepare_assets.LazyOtaPartition(src_bomb, 0, 4096, part_bomb, data_len=len(comp_bomb))
+            with self.assertRaisesRegex(ValueError, "exceeded expected|EOF"):
+                lazy_bomb._decompress_op(0)
+
+            # Out-of-bounds payload data_offset + data_length > data_len rejected
+            lazy_oob = prepare_assets.LazyOtaPartition(src_ok, 0, 4096, part_ok, data_len=len(comp_ok) - 1)
+            with self.assertRaisesRegex(ValueError, "exceeds payload.bin data bounds"):
+                lazy_oob._decompress_op(0)
 
     def test_deferred_numpy_import_error(self) -> None:
         real_import = builtins.__import__
@@ -342,6 +672,19 @@ class TestRepoBoundaries(unittest.TestCase):
     def test_repo_tree_and_metadata(self) -> None:
         self.assertEqual(check_repo.check_repo_tree(), [])
         self.assertEqual(check_repo.check_metadata_consistency(), [])
+
+    def test_check_repo_rejects_all_quest_filenames(self) -> None:
+        self.assertEqual(len(prepare_assets.EXPECTED_QUEST_FILES), 7)
+        for rel in prepare_assets.EXPECTED_QUEST_FILES:
+            fname = Path(rel).name
+            fake_path = check_repo.REPO_ROOT / "leaked" / fname
+            with mock.patch.object(check_repo, "list_repo_files", return_value=[fake_path]):
+                errs = check_repo.check_repo_tree()
+            self.assertTrue(
+                errs,
+                f"check_repo.check_repo_tree() must reject Quest runtime file {fname}",
+            )
+            self.assertTrue(any(fname in e for e in errs), f"Expected {fname} in errors: {errs}")
 
 
 if __name__ == "__main__":

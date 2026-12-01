@@ -23,7 +23,9 @@ fi
 # Ensure cache & root-private lock directories fd-relatively (no shell symlink/TOCTOU races).
 if [ -f "$MODDIR/bin/pico_hand_panel" ]; then
   chmod 0755 "$MODDIR/bin/pico_hand_panel" 2>/dev/null || true
-  if ! "$MODDIR/bin/pico_hand_panel" --init-dirs; then
-    log -p e -t PicoHandPanel "post-fs-data: pico_hand_panel --init-dirs failed (rc=$?)" 2>/dev/null || true
+  "$MODDIR/bin/pico_hand_panel" --init-dirs
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    log -p e -t PicoHandPanel "post-fs-data: pico_hand_panel --init-dirs failed (rc=$rc)" 2>/dev/null || true
   fi
 fi

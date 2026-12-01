@@ -356,6 +356,9 @@ HTTP_USER_AGENT = (
 )
 RETRYABLE_HTTP_STATUS = frozenset({429, 500, 502, 503, 504})
 DELTA_OTA_OP_TYPES = frozenset({4, 5, 7, 9, 10, 11, 12, 13})
+MAX_OTA_MANIFEST_SIZE = 32 * 1024 * 1024
+MAX_OTA_OP_DECOMPRESSED_SIZE = 64 * 1024 * 1024
+MAX_EXT4_FILE_SIZE = 64 * 1024 * 1024
 
 
 def _http_range_request(
@@ -364,6 +367,7 @@ def _http_range_request(
     timeout: int,
     *,
     expected_len: int | None = None,
+    expected_content_range: str | None = None,
     read_body: bool = True,
     max_attempts: int = 3,
 ) -> tuple[int, Any, str, bytes]:
@@ -383,9 +387,25 @@ def _http_range_request(
                 final_url = resp.geturl() or url
                 if not read_body or status != 206:
                     return status, resp.headers, final_url, b""
-                data = resp.read()
-                if expected_len is not None and len(data) != expected_len:
-                    raise http.client.IncompleteRead(data, expected_len - len(data))
+                if expected_content_range is not None:
+                    got_cr = (resp.headers.get("Content-Range") or "").strip()
+                    if got_cr != expected_content_range:
+                        raise RuntimeError(
+                            f"Unexpected Content-Range header for {range_header}: "
+                            f"got {got_cr!r}, expected {expected_content_range!r}. "
+                            "Download the full Quest 2 OTA ZIP in a browser and pass --quest-ota instead."
+                        )
+                if expected_len is not None:
+                    data = resp.read(expected_len + 1)
+                    if len(data) < expected_len:
+                        raise http.client.IncompleteRead(data, expected_len - len(data))
+                    if len(data) > expected_len:
+                        raise RuntimeError(
+                            f"HTTP Range response for {range_header} exceeded expected length {expected_len} bytes. "
+                            "Download the full Quest 2 OTA ZIP in a browser and pass --quest-ota instead."
+                        )
+                else:
+                    data = resp.read()
                 return status, resp.headers, final_url, data
         except urllib.error.HTTPError as exc:
             if exc.code in RETRYABLE_HTTP_STATUS:
@@ -417,9 +437,9 @@ def open_http_range_source(url: str, timeout: int = 60) -> ByteRangeSource:
     status, resp_headers, resolved_url, _ = _http_range_request(
         url, "bytes=0-0", timeout, read_body=False
     )
-    cr = resp_headers.get("Content-Range", "")
+    cr = (resp_headers.get("Content-Range") or "").strip()
     total_str = cr.rsplit("/", 1)[1].strip() if "/" in cr else ""
-    if status == 206 and total_str.isdigit() and int(total_str) > 0:
+    if status == 206 and cr.startswith("bytes 0-0/") and total_str.isdigit() and int(total_str) > 0:
         size = int(total_str)
     else:
         raise RuntimeError(
@@ -429,16 +449,30 @@ def open_http_range_source(url: str, timeout: int = 60) -> ByteRangeSource:
         )
 
     def _read(off: int, ln: int) -> bytes:
-        st, _hdrs, _u, data = _http_range_request(
+        expected_cr = f"bytes {off}-{off + ln - 1}/{size}"
+        st, hdrs, _u, data = _http_range_request(
             resolved_url,
             f"bytes={off}-{off + ln - 1}",
             timeout,
             expected_len=ln,
+            expected_content_range=expected_cr,
         )
         if st != 206:
             raise RuntimeError(
                 f"Expected HTTP 206 Partial Content for range {off}-{off + ln - 1} (got HTTP {st}). "
                 "Download the full Quest 2 OTA ZIP in a browser and pass --quest-ota instead."
+            )
+        got_cr = (hdrs.get("Content-Range") or "").strip()
+        if got_cr != expected_cr:
+            raise RuntimeError(
+                f"Unexpected Content-Range header for range {off}-{off + ln - 1}: "
+                f"got {got_cr!r}, expected {expected_cr!r}. "
+                "Download the full Quest 2 OTA ZIP in a browser and pass --quest-ota instead."
+            )
+        if len(data) != ln:
+            raise RuntimeError(
+                f"Unexpected response length for range {off}-{off + ln - 1}: "
+                f"got {len(data)}, expected {ln}."
             )
         return data
 
@@ -450,20 +484,35 @@ def find_payload_bin_offset_in_zip(src: ByteRangeSource) -> tuple[int, int]:
     tail_len = min(src.size, 65536 + 22)
     tail_off = src.size - tail_len
     tail = src.read_at(tail_off, tail_len)
-    eocd_pos = tail.rfind(b"PK\x05\x06")
+    eocd_pos = -1
+    search_end = len(tail)
+    while True:
+        cand = tail.rfind(b"PK\x05\x06", 0, search_end)
+        if cand < 0:
+            break
+        if cand + 22 <= len(tail):
+            comment_len = struct.unpack_from("<H", tail, cand + 20)[0]
+            if cand + 22 + comment_len == len(tail):
+                eocd_pos = cand
+                break
+        search_end = cand
     if eocd_pos < 0:
         raise ValueError("Not a valid ZIP archive (EOCD signature not found)")
 
+    eocd_abs = tail_off + eocd_pos
     cd_size, cd_offset = struct.unpack_from("<II", tail, eocd_pos + 12)
     if cd_offset == 0xFFFFFFFF or cd_size == 0xFFFFFFFF:
         # ZIP64 End of Central Directory Locator sits 20 bytes before EOCD
-        loc_pos = eocd_pos - 20
-        if loc_pos >= 0 and tail[loc_pos : loc_pos + 4] == b"PK\x06\x07":
-            z64_off = struct.unpack_from("<Q", tail, loc_pos + 8)[0]
-            z64 = src.read_at(z64_off, 56)
-            if z64[:4] != b"PK\x06\x06":
-                raise ValueError("Invalid ZIP64 EOCD record")
-            cd_size, cd_offset = struct.unpack_from("<QQ", z64, 40)
+        if eocd_abs < 20:
+            raise ValueError("Invalid ZIP64 EOCD Locator offset")
+        loc = src.read_at(eocd_abs - 20, 20)
+        if loc[:4] != b"PK\x06\x07":
+            raise ValueError("Invalid ZIP64 EOCD Locator signature")
+        z64_off = struct.unpack_from("<Q", loc, 8)[0]
+        z64 = src.read_at(z64_off, 56)
+        if z64[:4] != b"PK\x06\x06":
+            raise ValueError("Invalid ZIP64 EOCD record")
+        cd_size, cd_offset = struct.unpack_from("<QQ", z64, 40)
 
     cd = src.read_at(cd_offset, cd_size)
     pos = 0
@@ -587,9 +636,18 @@ def _parse_ota_manifest(buf: bytes) -> tuple[int, list[dict[str, Any]]]:
 class LazyOtaPartition:
     """Block-addressed view of a single partition in payload.bin; decompresses ops lazily on demand."""
 
-    def __init__(self, src: ByteRangeSource, data_base: int, block_size: int, partition: dict[str, Any]):
+    def __init__(
+        self,
+        src: ByteRangeSource,
+        data_base: int,
+        block_size: int,
+        partition: dict[str, Any],
+        *,
+        data_len: int | None = None,
+    ):
         self.src = src
         self.data_base = data_base
+        self.data_len = data_len
         self.block_size = block_size
         self.size = int(partition["new_size"])
         self.ops: list[dict[str, Any]] = partition["ops"]
@@ -609,22 +667,57 @@ class LazyOtaPartition:
             return cached
         op = self.ops[op_idx]
         t = op["type"]
-        if t == 6:  # ZERO
-            total_blks = sum(nb for _, nb in op["dst_extents"])
-            dec = b"\x00" * (total_blks * self.block_size)
-        elif t in DELTA_OTA_OP_TYPES:
+        if t in DELTA_OTA_OP_TYPES:
             raise ValueError(
                 f"Incremental/delta OTA install op type {t} is not supported. "
                 "A full Quest 2 (hollywood) OTA ZIP is required, not an incremental delta update."
             )
+        expected_len = sum(nb for _, nb in op["dst_extents"]) * self.block_size
+        if expected_len < 0 or expected_len > MAX_OTA_OP_DECOMPRESSED_SIZE:
+            raise ValueError(
+                f"OTA op {op_idx} decompressed size {expected_len} exceeds safety limit "
+                f"({MAX_OTA_OP_DECOMPRESSED_SIZE} bytes)"
+            )
+        if t == 6:  # ZERO
+            dec = b"\x00" * expected_len
         else:
-            raw = self.src.read_at(self.data_base + op["data_offset"], op["data_length"])
+            data_off = op["data_offset"]
+            data_len = op["data_length"]
+            if data_off < 0 or data_len < 0:
+                raise ValueError(
+                    f"OTA op {op_idx} has invalid negative data range: offset={data_off}, length={data_len}"
+                )
+            if self.data_len is not None and data_off + data_len > self.data_len:
+                raise ValueError(
+                    f"OTA op {op_idx} data range [{data_off}, {data_off + data_len}) "
+                    f"exceeds payload.bin data bounds ({self.data_len} bytes)"
+                )
+            if data_len > MAX_OTA_OP_DECOMPRESSED_SIZE:
+                raise ValueError(
+                    f"OTA op {op_idx} data length {data_len} exceeds safety limit "
+                    f"({MAX_OTA_OP_DECOMPRESSED_SIZE} bytes)"
+                )
+            raw = self.src.read_at(self.data_base + data_off, data_len)
             if t == 0:  # REPLACE
+                if len(raw) != expected_len:
+                    raise ValueError(
+                        f"OTA REPLACE op {op_idx} length mismatch: got {len(raw)} bytes, expected {expected_len}"
+                    )
                 dec = raw
-            elif t == 1:  # REPLACE_BZ
-                dec = bz2.decompress(raw)
-            elif t == 8:  # REPLACE_XZ
-                dec = lzma.decompress(raw)
+            elif t in (1, 8):  # REPLACE_BZ / REPLACE_XZ
+                decomp = bz2.BZ2Decompressor() if t == 1 else lzma.LZMADecompressor()
+                dec = decomp.decompress(raw, max_length=expected_len)
+                if not decomp.eof:
+                    extra = decomp.decompress(b"", max_length=1)
+                    if extra or not decomp.eof:
+                        raise ValueError(
+                            f"OTA op {op_idx} decompressed output exceeded expected {expected_len} bytes "
+                            "or did not reach stream EOF"
+                        )
+                if len(dec) != expected_len:
+                    raise ValueError(
+                        f"OTA op {op_idx} decompressed size mismatch: got {len(dec)} bytes, expected {expected_len}"
+                    )
             else:
                 raise ValueError(f"Unsupported OTA install op type {t}")
         self._op_cache[op_idx] = dec
@@ -726,6 +819,10 @@ class ReadOnlyExt4:
 
         if file_size == 0:
             return b""
+        if file_size > MAX_EXT4_FILE_SIZE:
+            raise ValueError(
+                f"ext4 inode {ino} size {file_size} exceeds safety limit ({MAX_EXT4_FILE_SIZE} bytes)"
+            )
 
         if flags & 0x80000:  # EXT4_EXTENTS_FL
             exts = self._collect_extents(i_block)
@@ -741,19 +838,33 @@ class ReadOnlyExt4:
 
         # Direct + single indirect fallback
         bs = self.block_size
-        out = bytearray()
         ptrs = list(struct.unpack_from("<15I", i_block, 0))
-        blocks: list[int] = ptrs[:12]
-        if ptrs[12]:
-            ind = self.img.read(ptrs[12] * bs, bs)
-            blocks.extend(struct.unpack_from(f"<{bs // 4}I", ind, 0))
+        if ptrs[13] or ptrs[14]:
+            raise NotImplementedError("Double/triple-indirect ext4 blocks are not supported")
+        total_blks = (file_size + bs - 1) // bs
+        max_single_indirect_blks = 12 + bs // 4
+        if total_blks > max_single_indirect_blks:
+            raise NotImplementedError(
+                f"ext4 file requires {total_blks} blocks (max single-indirect is {max_single_indirect_blks})"
+            )
+        blocks: list[int] = ptrs[: min(12, total_blks)]
+        if total_blks > 12:
+            needed_ind = total_blks - 12
+            if ptrs[12] == 0:
+                blocks.extend([0] * needed_ind)
+            else:
+                ind = self.img.read(ptrs[12] * bs, bs)
+                ind_ptrs = struct.unpack_from(f"<{bs // 4}I", ind, 0)
+                blocks.extend(ind_ptrs[:needed_ind])
+
+        out = bytearray()
         rem = file_size
         for blk in blocks:
-            if rem <= 0:
-                break
             take = min(rem, bs)
             out.extend(self.img.read(blk * bs, take) if blk else b"\x00" * take)
             rem -= take
+        if len(out) != file_size:
+            raise ValueError(f"Short ext4 inode read: got {len(out)} bytes, expected {file_size}")
         return bytes(out)
 
     def _list_dir(self, ino: int) -> dict[str, int]:
@@ -781,20 +892,32 @@ class ReadOnlyExt4:
 
 
 def load_quest_files_from_ota_source(src: ByteRangeSource) -> dict[str, bytes]:
-    payload_off, _payload_sz = find_payload_bin_offset_in_zip(src)
+    payload_off, payload_sz = find_payload_bin_offset_in_zip(src)
+    if payload_sz < 24:
+        raise ValueError(f"payload.bin too small ({payload_sz} bytes)")
     hdr = src.read_at(payload_off, 24)
     if hdr[:4] != b"CrAU":
         raise ValueError(f"Invalid payload.bin magic: {hdr[:4]!r}")
     _ver, manifest_sz, meta_sig_sz = struct.unpack(">QQI", hdr[4:24])
+    if manifest_sz > MAX_OTA_MANIFEST_SIZE:
+        raise ValueError(
+            f"OTA manifest size {manifest_sz} exceeds safety limit ({MAX_OTA_MANIFEST_SIZE} bytes)"
+        )
+    if 24 + manifest_sz + meta_sig_sz > payload_sz:
+        raise ValueError(
+            f"OTA manifest/signature header ({24 + manifest_sz + meta_sig_sz} bytes) "
+            f"exceeds payload.bin size ({payload_sz} bytes)"
+        )
     manifest_bytes = src.read_at(payload_off + 24, manifest_sz)
     data_base = payload_off + 24 + manifest_sz + meta_sig_sz
+    payload_data_len = (payload_off + payload_sz) - data_base
     block_size, parts = _parse_ota_manifest(manifest_bytes)
 
     odm = next((p for p in parts if p["name"] == "odm"), None)
     if odm is None:
         raise RuntimeError(f"'odm' partition not found in OTA manifest (found: {[p['name'] for p in parts]})")
 
-    lazy_odm = LazyOtaPartition(src, data_base, block_size, odm)
+    lazy_odm = LazyOtaPartition(src, data_base, block_size, odm, data_len=payload_data_len)
     fs = ReadOnlyExt4(lazy_odm)
     files: dict[str, bytes] = {}
     total = len(EXPECTED_QUEST_FILES)
@@ -965,9 +1088,50 @@ def _unpickle_ptl_numpy(raw_pkl: bytes, zf: zipfile.ZipFile, storage_prefix: str
             if module == "collections" and name == "OrderedDict":
                 return OrderedDict
             if full == "torch._utils._rebuild_tensor_v2":
-                def _rebuild(storage: np.ndarray, offset: int, size: tuple[int, ...], _stride: Any, _rg: Any, _h: Any):
-                    numel = int(np.prod(size)) if size else 1
-                    return storage[offset : offset + numel].copy().reshape(size)
+                def _rebuild(storage: np.ndarray, offset: int, size: tuple[int, ...], stride: Any, _rg: Any, _h: Any):
+                    shape = tuple(int(d) for d in size)
+                    if offset < 0:
+                        raise ValueError(f"Negative tensor storage offset: {offset}")
+                    if not shape:
+                        if offset >= len(storage):
+                            raise ValueError(
+                                f"Scalar tensor offset {offset} out of bounds for storage length {len(storage)}"
+                            )
+                        return storage[offset : offset + 1].copy().reshape(())
+                    if any(d < 0 for d in shape):
+                        raise ValueError(f"Invalid negative tensor shape: {shape}")
+                    if any(d == 0 for d in shape):
+                        if offset > len(storage):
+                            raise ValueError(
+                                f"Empty tensor offset {offset} out of bounds for storage length {len(storage)}"
+                            )
+                        return np.empty(shape, dtype=storage.dtype)
+                    if stride is not None and len(stride) > 0:
+                        strides = tuple(int(s) for s in stride)
+                        if len(strides) != len(shape):
+                            raise ValueError(
+                                f"Tensor stride rank {len(strides)} does not match shape rank {len(shape)}"
+                            )
+                        if any(s < 0 for s in strides):
+                            raise ValueError(f"Negative tensor strides are not supported: {strides}")
+                        max_index = offset + sum((d - 1) * s for d, s in zip(shape, strides))
+                        if max_index >= len(storage):
+                            raise ValueError(
+                                f"Strided tensor view out of storage bounds: max_index={max_index}, "
+                                f"storage_len={len(storage)}"
+                            )
+                        view = np.lib.stride_tricks.as_strided(
+                            storage[offset:],
+                            shape=shape,
+                            strides=tuple(s * storage.itemsize for s in strides),
+                        )
+                        return view.copy()
+                    numel = int(np.prod(shape))
+                    if offset + numel > len(storage):
+                        raise ValueError(
+                            f"Tensor slice [{offset}:{offset + numel}] out of bounds for storage length {len(storage)}"
+                        )
+                    return storage[offset : offset + numel].copy().reshape(shape)
                 return _rebuild
             if full in ("torch.jit._pickle.build_intlist", "torch.jit._pickle.build_doublelist"):
                 return list
@@ -1532,34 +1696,99 @@ def build_qbin_bytes(quest_files: dict[str, bytes]) -> bytes:
     return b"QBIN" + struct.pack("<II", 1, len(names)) + bytes(dir_bytes) + bytes(payload)
 
 
+REQUIRED_BASE_ZIP_ENTRIES = frozenset({
+    "META-INF/com/google/android/update-binary",
+    "META-INF/com/google/android/updater-script",
+    "module.prop",
+    "customize.sh",
+    "post-fs-data.sh",
+    "service.sh",
+    "system/lib64/libHandTracking.so",
+    "system/lib64/libopenxr_forwardloader.so",
+    "system/lib/libopenxr_forwardloader.so",
+    "bin/pico_hand_panel",
+})
+
+ASSET_PREFIX = "system/etc/pxr/handtracking/quest/"
+OUTPUT_ASSET_NAMES = (
+    "detv62_hta.qhta",
+    "dpe30_image_encoder.qhta",
+    "dpe30_fusion.qhta",
+    "quest_dpe30_cpu.qbin",
+)
+ALLOWED_REINJECT_ASSET_ENTRIES = frozenset(f"{ASSET_PREFIX}{name}" for name in OUTPUT_ASSET_NAMES)
+
+
+def _validate_base_zip_handle(zf: zipfile.ZipFile, base_zip: Path) -> None:
+    infos = zf.infolist()
+    seen: set[str] = set()
+    duplicates: set[str] = set()
+    sizes: dict[str, int] = {}
+    for info in infos:
+        if info.filename in seen:
+            duplicates.add(info.filename)
+        seen.add(info.filename)
+        sizes[info.filename] = info.file_size
+        if ((info.external_attr >> 16) & 0o170000) == stat.S_IFLNK:
+            raise ValueError(
+                f"--base-zip '{base_zip}' contains a symlink entry '{info.filename}', which is not allowed."
+            )
+    if duplicates:
+        raise ValueError(
+            f"--base-zip '{base_zip}' contains duplicate ZIP entries: {', '.join(sorted(duplicates))}"
+        )
+
+    if "module.prop" not in seen:
+        if "payload.bin" in seen:
+            raise ValueError(
+                f"--base-zip '{base_zip}' looks like a Quest OTA ZIP (contains payload.bin), "
+                "not PicoHandEnhance-base-v*.zip. Pass the OTA ZIP to --quest-ota instead."
+            )
+        raise ValueError(
+            f"--base-zip '{base_zip}' is missing module.prop. "
+            "Expected PicoHandEnhance-base-v*.zip downloaded from Releases."
+        )
+
+    prop_text = zf.read("module.prop").decode("utf-8", errors="replace")
+    has_id = any(line.strip() == "id=pico_hand_enhance" for line in prop_text.splitlines())
+    if not has_id:
+        raise ValueError(
+            f"--base-zip '{base_zip}' is not a PicoHandEnhance module ZIP "
+            "(module.prop must contain 'id=pico_hand_enhance')."
+        )
+
+    missing = sorted(REQUIRED_BASE_ZIP_ENTRIES - seen)
+    if missing:
+        raise ValueError(
+            f"--base-zip '{base_zip}' is missing required module entries: {', '.join(missing)}. "
+            "Download PicoHandEnhance-base-v*.zip from Releases."
+        )
+
+    empty = sorted(name for name in REQUIRED_BASE_ZIP_ENTRIES if sizes.get(name, 0) <= 0)
+    if empty:
+        raise ValueError(
+            f"--base-zip '{base_zip}' has empty required entries: {', '.join(empty)}."
+        )
+
+    extra = seen - REQUIRED_BASE_ZIP_ENTRIES
+    unexpected = sorted(extra - ALLOWED_REINJECT_ASSET_ENTRIES)
+    if unexpected:
+        raise ValueError(
+            f"--base-zip '{base_zip}' contains unexpected entries: {', '.join(unexpected)}"
+        )
+    if extra:
+        print(
+            f"[WARN] Re-injecting over existing ready ZIP assets: {', '.join(sorted(extra))}",
+            file=sys.stderr,
+        )
+
+
 def validate_base_zip(base_zip: Path) -> None:
     if not base_zip.is_file():
         raise FileNotFoundError(f"Base Magisk ZIP not found: {base_zip}")
     try:
         with zipfile.ZipFile(base_zip, "r") as zf:
-            names = set(zf.namelist())
-            if "module.prop" not in names:
-                if "payload.bin" in names:
-                    raise ValueError(
-                        f"--base-zip '{base_zip}' looks like a Quest OTA ZIP (contains payload.bin), "
-                        "not PicoHandEnhance-base-v*.zip. Pass the OTA ZIP to --quest-ota instead."
-                    )
-                raise ValueError(
-                    f"--base-zip '{base_zip}' is missing module.prop. "
-                    "Expected PicoHandEnhance-base-v*.zip downloaded from Releases."
-                )
-            prop_text = zf.read("module.prop").decode("utf-8", errors="replace")
-            has_id = any(line.strip() == "id=pico_hand_enhance" for line in prop_text.splitlines())
-            if not has_id:
-                raise ValueError(
-                    f"--base-zip '{base_zip}' is not a PicoHandEnhance module ZIP "
-                    "(module.prop must contain 'id=pico_hand_enhance')."
-                )
-            if "system/lib64/libHandTracking.so" not in names:
-                raise ValueError(
-                    f"--base-zip '{base_zip}' is missing 'system/lib64/libHandTracking.so'. "
-                    "Download PicoHandEnhance-base-v*.zip from Releases."
-                )
+            _validate_base_zip_handle(zf, base_zip)
     except zipfile.BadZipFile as exc:
         raise ValueError(f"--base-zip '{base_zip}' is not a valid ZIP archive.") from exc
 
@@ -1573,27 +1802,80 @@ def default_out_zip_path(base_zip: Path) -> Path:
     return base_zip.with_name(f"{stem}.zip")
 
 
+def _norm_resolved_path(path: Path) -> str:
+    return os.path.normcase(str(path.resolve()))
+
+
+def validate_output_paths(
+    *,
+    base_zip: Path | None = None,
+    out_zip: Path | None = None,
+    out_dir: Path | None = None,
+    quest_ota: Path | None = None,
+    pico_hta_so: Path | None = None,
+) -> None:
+    inputs: list[tuple[str, Path]] = []
+    if quest_ota is not None:
+        inputs.append(("--quest-ota", quest_ota))
+    if base_zip is not None:
+        inputs.append(("--base-zip", base_zip))
+    if pico_hta_so is not None:
+        inputs.append(("--pico-hta-so", pico_hta_so))
+
+    outputs: list[tuple[str, Path]] = []
+    if base_zip is not None:
+        effective_out_zip = out_zip if out_zip is not None else default_out_zip_path(base_zip)
+        outputs.append(("--out-zip", effective_out_zip))
+    elif out_zip is not None:
+        outputs.append(("--out-zip", out_zip))
+    if out_dir is not None:
+        for asset_name in OUTPUT_ASSET_NAMES:
+            outputs.append((f"--out-dir/{asset_name}", out_dir / asset_name))
+
+    resolved_inputs = [(label, p, _norm_resolved_path(p)) for label, p in inputs]
+    for out_label, out_path in outputs:
+        norm_out = _norm_resolved_path(out_path)
+        for in_label, in_path, norm_in in resolved_inputs:
+            if norm_out == norm_in:
+                raise ValueError(
+                    f"Output path '{out_path}' ({out_label}) must not overwrite input path "
+                    f"'{in_path}' ({in_label}). Choose a different output path."
+                )
+
+
 def inject_into_base_zip(base_zip: Path, out_zip: Path, assets: dict[str, bytes]) -> None:
+    if not base_zip.is_file():
+        raise FileNotFoundError(f"Base Magisk ZIP not found: {base_zip}")
     out_zip.parent.mkdir(parents=True, exist_ok=True)
-    asset_prefix = "system/etc/pxr/handtracking/quest/"
-    asset_targets = {f"{asset_prefix}{k}": v for k, v in assets.items()}
+    asset_targets = {f"{ASSET_PREFIX}{k}": v for k, v in assets.items()}
 
     with tempfile.NamedTemporaryFile(dir=out_zip.parent, prefix=".phe-ready-", suffix=".zip.tmp", delete=False) as tf:
         tmp_zip = Path(tf.name)
     try:
-        with zipfile.ZipFile(base_zip, "r") as zin, zipfile.ZipFile(
-            tmp_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6
-        ) as zout:
-            for item in zin.infolist():
-                if item.filename in asset_targets:
-                    continue
-                zout.writestr(item, zin.read(item.filename))
-            for arc, data in asset_targets.items():
-                zi = zipfile.ZipInfo(arc)
-                zi.compress_type = zipfile.ZIP_DEFLATED
-                zi.create_system = 3
-                zi.external_attr = ((stat.S_IFREG | 0o644) & 0xFFFF) << 16
-                zout.writestr(zi, data)
+        try:
+            zin_ctx = zipfile.ZipFile(base_zip, "r")
+        except zipfile.BadZipFile as exc:
+            raise ValueError(f"--base-zip '{base_zip}' is not a valid ZIP archive.") from exc
+        with zin_ctx as zin:
+            _validate_base_zip_handle(zin, base_zip)
+            with zipfile.ZipFile(
+                tmp_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6
+            ) as zout:
+                for item in zin.infolist():
+                    if item.filename in asset_targets:
+                        continue
+                    data = zin.read(item)
+                    if item.filename in REQUIRED_BASE_ZIP_ENTRIES and len(data) == 0:
+                        raise ValueError(
+                            f"--base-zip '{base_zip}' has empty required entry '{item.filename}'."
+                        )
+                    zout.writestr(item, data)
+                for arc, data in asset_targets.items():
+                    zi = zipfile.ZipInfo(arc)
+                    zi.compress_type = zipfile.ZIP_DEFLATED
+                    zi.create_system = 3
+                    zi.external_attr = ((stat.S_IFREG | 0o644) & 0xFFFF) << 16
+                    zout.writestr(zi, data)
 
         with zipfile.ZipFile(tmp_zip, "r") as zchk:
             bad = zchk.testzip()
@@ -1609,7 +1891,7 @@ def inject_into_base_zip(base_zip: Path, out_zip: Path, assets: dict[str, bytes]
         raise
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Extract & pack Quest 2 v2.10.0 runtime assets for PicoHandEnhance (zero PyTorch)."
     )
@@ -1629,10 +1911,18 @@ def main() -> int:
         action="store_true",
         help="Warn instead of failing if Quest input files do not match verified v2.10.0 SHA-256 digests",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if not args.base_zip and not args.out_dir:
         parser.error("Specify at least one output: --base-zip (with optional --out-zip) or --out-dir.")
+
+    validate_output_paths(
+        base_zip=Path(args.base_zip) if args.base_zip else None,
+        out_zip=Path(args.out_zip) if args.out_zip else None,
+        out_dir=Path(args.out_dir) if args.out_dir else None,
+        quest_ota=Path(args.quest_ota) if args.quest_ota else None,
+        pico_hta_so=Path(args.pico_hta_so) if args.pico_hta_so else None,
+    )
 
     if args.base_zip:
         validate_base_zip(Path(args.base_zip))
@@ -1667,15 +1957,20 @@ def main() -> int:
         print(f"==> Extracted 7 files downloading only {src.bytes_fetched / 1e6:.2f} MB over HTTP Range")
 
     # 3. Verify Quest 2 v2.10.0 SHA-256 digests
+    mismatch_count = 0
     for rel, exp_sha in EXPECTED_QUEST_FILES.items():
         got_sha = hashlib.sha256(quest_files[rel]).hexdigest()
         if got_sha != exp_sha:
+            mismatch_count += 1
             msg = f"SHA-256 mismatch for {rel}: got {got_sha}, expected {exp_sha}"
             if args.allow_sha256_mismatch:
                 print(f"[WARN] {msg}", file=sys.stderr)
             else:
                 raise RuntimeError(f"{msg}\n(Expected Quest 2 hollywood build 52371960014500150; pass --allow-sha256-mismatch to override.)")
-    print("==> All 7 Quest 2 v2.10.0 input files passed SHA-256 verification")
+    if mismatch_count == 0:
+        print("==> All 7 Quest 2 v2.10.0 input files passed SHA-256 verification")
+    else:
+        print(f"==> Proceeding with {mismatch_count} SHA-256 mismatch(es) (--allow-sha256-mismatch)")
 
     # 4. Pack the 3 .qhta graphs + 1 .qbin CPU weights bundle
     det_json = json.loads(quest_files["detection/DETV62.json"].decode("utf-8"))

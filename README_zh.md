@@ -110,7 +110,10 @@ python prepare_assets.py --quest-dir "/path/to/etc/handtracking/runtime" --base-
 python scripts/build.py --allow-ephemeral-keystore --test-host
 
 # 使用自有持久化 keystore 的正式构建（务必成对安装同一构建生成的 APK 与模块 ZIP）
-python scripts/build.py --keystore /path/to/release.keystore --ks-pass "<STORE_PASS>" --key-alias "<KEY_ALIAS>" --key-pass "<KEY_PASS>" --test-host
+# 请通过 PHE_KEYSTORE_PASS 与 PHE_KEY_PASS 环境变量传入密码，不要使用命令行参数传入
+export PHE_KEYSTORE_PASS="<STORE_PASS>"
+export PHE_KEY_PASS="<KEY_PASS>"
+python scripts/build.py --keystore /path/to/release.keystore --key-alias "<KEY_ALIAS>" --test-host
 
 # 运行仓库边界校验与单元测试
 python scripts/check_repo.py --base-zip build/release/PicoHandEnhance-base-v1.0.0.zip
@@ -133,7 +136,7 @@ python -m unittest discover -s tests -p "test_*.py" -v
 **ADB 紧急回滚**（若头显画面异常无法操作 Magisk）：
 
 ```bash
-adb shell su -c "touch /data/adb/modules/pico_hand_enhance/disable && reboot"
+adb shell "su -c 'touch /data/adb/modules/pico_hand_enhance/disable && reboot'"
 ```
 
 所有系统库覆盖均通过 Magisk 挂载实现，禁用或卸载模块并重启后即可完整恢复 PICO 原厂手追与 OpenXR 运行时。

@@ -156,6 +156,20 @@ def find_ndk(explicit: str | None, sdk_root: Path) -> Path:
     raise FileNotFoundError("Android NDK not found. Pass --ndk or set ANDROID_NDK_HOME.")
 
 
+def read_ndk_revision(ndk_root: Path) -> str | None:
+    prop_file = ndk_root / "source.properties"
+    if not prop_file.is_file():
+        return None
+    for line in prop_file.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        if k.strip() == "Pkg.Revision":
+            return v.strip()
+    return None
+
+
 def find_jdk(explicit: str | None) -> Path:
     candidates: list[Path] = []
     if explicit:
@@ -634,6 +648,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Build PicoHandEnhance native libraries, APK, and base Magisk module.")
     parser.add_argument("--sdk", help="Path to Android SDK root")
     parser.add_argument("--ndk", help="Path to Android NDK root")
+    parser.add_argument(
+        "--expect-ndk-version",
+        help="Fail if resolved NDK source.properties Pkg.Revision does not match this exact version",
+    )
     parser.add_argument("--jdk", help="Path to JDK 17+ home")
     parser.add_argument("--build-dir", default=str(REPO_ROOT / "build"), help="Output build directory")
     parser.add_argument("--keystore", help="Path to APK signing keystore (or set PHE_KEYSTORE_PATH)")
@@ -659,6 +677,13 @@ def main() -> int:
 
     sdk_root = find_sdk(args.sdk)
     ndk_root = find_ndk(args.ndk, sdk_root)
+    ndk_revision = read_ndk_revision(ndk_root)
+    print(f"==> Resolved Android NDK: {ndk_root} (Pkg.Revision={ndk_revision or 'unknown'})")
+    if args.expect_ndk_version and ndk_revision != args.expect_ndk_version:
+        raise RuntimeError(
+            f"Android NDK version mismatch: {ndk_root} has Pkg.Revision={ndk_revision!r}, "
+            f"expected {args.expect_ndk_version!r}"
+        )
     jdk_root = find_jdk(args.jdk)
     ndk_bin = ndk_host_bin(ndk_root)
 
