@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Hot-switch orbit: Claude terracotta (Quest) arc and warm stone (stock) arc -->
+    <path
+        android:strokeColor="#FFD97757"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M30.5,40 A26,26 0 0,1 74,31" />
+    <path
+        android:fillColor="#FFD97757"
+        android:pathData="M74,31 m-2.7,0 a2.7,2.7 0 1,0 5.4,0 a2.7,2.7 0 1,0 -5.4,0" />
+    <path
+        android:strokeColor="#FFA69F93"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M77.5,68 A26,26 0 0,1 34,77" />
+    <path
+        android:fillColor="#FFA69F93"
+        android:pathData="M34,77 m-2.6,0 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0" />
+
+    <!-- Hand: fingers (warm cream) -->
+    <path
+        android:strokeColor="#FFF0ECE4"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M44,56 L44,46 M49.5,53 L49.5,39 M55,53 L55,37.5 M60.5,54 L60.5,42" />
+    <!-- Hand: palm & thumb (warm cream stroke, whisper terracotta fill) -->
+    <path
+        android:strokeColor="#FFF0ECE4"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M60.5,54 L60.5,58 L63.5,53.6 C64.8,51.6 68.2,52.7 67.3,55.2 L62.6,66.2 C60.8,70.4 57.4,72.5 53.4,72.5 L52,72.5 C47.6,72.5 44,69 44,64.6 L44,56">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="44" android:startY="52"
+                android:endX="66" android:endY="72"
+                android:startColor="#3CD97757"
+                android:endColor="#14A69F93" />
+        </aapt:attr>
+    </path>
+    <!-- Tracked joint nodes (terracotta tips + warm amber palm anchor) -->
+    <path
+        android:fillColor="#FFD97757"
+        android:pathData="M44,42.6 m-2.3,0 a2.3,2.3 0 1,0 4.6,0 a2.3,2.3 0 1,0 -4.6,0 M49.5,35.6 m-2.3,0 a2.3,2.3 0 1,0 4.6,0 a2.3,2.3 0 1,0 -4.6,0 M55,34.1 m-2.3,0 a2.3,2.3 0 1,0 4.6,0 a2.3,2.3 0 1,0 -4.6,0 M60.5,38.6 m-2.3,0 a2.3,2.3 0 1,0 4.6,0 a2.3,2.3 0 1,0 -4.6,0" />
+    <path
+        android:fillColor="#FFE5AD84"
+        android:pathData="M52.8,63 m-2.8,0 a2.8,2.8 0 1,0 5.6,0 a2.8,2.8 0 1,0 -5.6,0" />
+</vector>

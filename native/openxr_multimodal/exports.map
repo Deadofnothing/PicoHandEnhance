@@ -1,0 +1,9 @@
+{
+  global:
+    JNI_OnLoad;
+    vm;
+    xrInitializeLoaderKHR;
+    xrNegotiateLoaderRuntimeInterface;
+  local:
+    *;
+};

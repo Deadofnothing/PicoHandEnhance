@@ -1,0 +1,29 @@
+#pragma once
+
+#include "openxr_min.h"
+
+namespace pico_mm_xr {
+
+// Install the underlying runtime's xrGetInstanceProcAddr.
+void set_real_gipa(PFN_xrGetInstanceProcAddr real_gipa);
+
+// Reset all internal layer state (for unit tests).
+void reset_layer_state_for_test();
+
+// Optional config overrides for unit tests (when non-null, override sysprops).
+struct TestConfigOverrides {
+    bool  active = false;
+    bool  suppress_held = true;
+    float suppress_on_m = 0.13f;
+    float suppress_off_m = 0.16f;
+    int   active_input_prop = -1; // -1 = unknown, 0 = controller, 1 = hand
+};
+void set_test_config_overrides(const TestConfigOverrides& cfg);
+
+// Wrapped xrGetInstanceProcAddr entry point exposed to OpenXR loaders.
+XRAPI_ATTR XrResult XRAPI_CALL mm_xrGetInstanceProcAddr(
+    XrInstance          instance,
+    const char*         name,
+    PFN_xrVoidFunction* function);
+
+} // namespace pico_mm_xr

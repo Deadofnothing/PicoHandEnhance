@@ -1,0 +1,40 @@
+# Build outputs & local artifacts
+build/
+artifacts/
+dist/
+out/
+*.apk
+*.apk.idsig
+*.zip
+*.zip.sha256
+*.sha256
+
+# Proprietary binaries, models & signing secrets (never commit!)
+*.so
+*.qhta
+*.qbin
+*.ptl
+*.ptez
+*.msgpack
+*.dlc
+*.dlc.cpt
+*.img
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+
+# Python & IDE caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.local/
+docs/local/

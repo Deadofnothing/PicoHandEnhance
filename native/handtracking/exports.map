@@ -1,0 +1,11 @@
+{
+  global:
+    initializeHandTrackingProcess;
+    shutdownHandTrackingProcess;
+    inputImageForHandTrackingProcess;
+    handStateCallbackRegister;
+    setParam;
+    getHandStateNewAxis;
+  local:
+    *;
+};
