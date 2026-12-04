@@ -31,10 +31,10 @@ This repository and its GitHub Releases distribute **open-source code and open-s
 
 | Item | Requirement |
 | --- | --- |
-| **Headset** | PICO 4(`A8110`, Snapdragon XR2 Gen 1) or PICO Neo 3(`A7H10`, Snapdragon XR2 Gen 1) |
+| **Headset** | PICO 4(`A8110`, Snapdragon XR2 Gen 1), PICO Neo 3(`A7H10`, Snapdragon XR2 Gen 1) |
 | **Firmware** | PICO OS 5.13.7 (Android 10 / API 29, `arm64-v8a`) |
 | **Root** | Magisk v20.4+ (SELinux Enforcing supported) |
-| **PC for asset prep** | Python 3.10+, `numpy`, and ADB connected to your PICO 4 Pro |
+| **PC for asset prep** | Python 3.10+, `numpy`, and ADB connected to your PICO headset |
 | **Quest 2 firmware** | Full Quest 2 (`hollywood`) v2.10.0 OTA build `52371960014500150` (user-supplied) |
 
 The Magisk installer verifies Android SDK 29, `arm64-v8a`, required PICO libraries, headset model, and PICO OS `5.13.7` before installing.
